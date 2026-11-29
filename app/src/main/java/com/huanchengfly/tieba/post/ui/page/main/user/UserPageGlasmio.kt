@@ -1,6 +1,5 @@
 package com.huanchengfly.tieba.post.ui.page.main.user
 
-import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,22 +26,27 @@ import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.huanchengfly.tieba.post.R
+import com.huanchengfly.tieba.post.goToActivity
 import com.huanchengfly.tieba.post.arch.collectPartialAsState
+import com.huanchengfly.tieba.post.api.models.protos.User
 import com.huanchengfly.tieba.post.models.database.Account
+import com.huanchengfly.tieba.post.ui.common.components.glass.ProfileAction
+import com.huanchengfly.tieba.post.ui.common.components.glass.ProfileActionPill
+import com.huanchengfly.tieba.post.ui.common.components.glass.UserProfileCard
+import com.huanchengfly.tieba.post.ui.common.components.glass.UserProfileCardSpec
 import com.huanchengfly.tieba.post.ui.common.prefs.GroupHeader
 import com.huanchengfly.tieba.post.ui.common.prefs.LocalPrefsRowIndex
 import com.huanchengfly.tieba.post.ui.common.prefs.PrefsCard
@@ -52,6 +56,7 @@ import com.huanchengfly.tieba.post.ui.common.prefs.widgets.TextPref
 import com.huanchengfly.tieba.post.ui.common.theme.glass.LiquidGlassTheme
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.AppThemePageDestination
+import com.huanchengfly.tieba.post.ui.page.destinations.FollowListPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.HistoryPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.LoginPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.SettingsPageDestination
@@ -60,9 +65,11 @@ import com.huanchengfly.tieba.post.ui.page.destinations.ToolboxPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.UserLikeForumListPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.UserPostListPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.UserProfilePageDestination
+import com.huanchengfly.tieba.post.ui.page.user.edit.EditProfileActivity
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
 import com.huanchengfly.tieba.post.ui.widgets.compose.MyLazyColumn
 import com.huanchengfly.tieba.post.utils.StringUtil
+import com.huanchengfly.tieba.post.utils.TiebaUtil
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.core.systemGray5
@@ -120,6 +127,7 @@ import com.huanchengfly.tieba.post.ui.common.theme.glass.GlassPageInsets
 @Composable
 internal fun GlasmioUserPage(viewModel: UserViewModel) {
     val navigator = LocalNavigator.current
+    val context = LocalContext.current
     val isLoading by viewModel.uiState.collectPartialAsState(
         prop1 = UserUiState::isLoading,
         initial = false
@@ -128,25 +136,15 @@ internal fun GlasmioUserPage(viewModel: UserViewModel) {
         prop1 = UserUiState::account,
         initial = null
     )
+    val user by viewModel.uiState.collectPartialAsState(
+        prop1 = UserUiState::user,
+        initial = null
+    )
 
     // 夜间开关与「跟随系统」确认逻辑不在本页：深色只从「主题选择」页切，
     // 确认逻辑也随开关一起搬到了 AppThemePage。
 
     val currentAccount = account
-
-    // 统计数字用与旧版一致的入场动画；未登录时保持在 0。
-    val concernNum by animateIntAsState(
-        targetValue = currentAccount?.concernNum?.toIntOrNull() ?: 0,
-        label = "mineConcern",
-    )
-    val fansNum by animateIntAsState(
-        targetValue = currentAccount?.fansNum?.toIntOrNull() ?: 0,
-        label = "mineFans",
-    )
-    val postsNum by animateIntAsState(
-        targetValue = currentAccount?.postNum?.toIntOrNull() ?: 0,
-        label = "minePosts",
-    )
 
     val pullRefreshState = rememberPullRefreshState(
         refreshing = isLoading,
@@ -185,23 +183,39 @@ internal fun GlasmioUserPage(viewModel: UserViewModel) {
                     }
 
                     item(key = "mine-account-card") {
-                        if (isLoading && currentAccount == null) {
-                            AccountHeaderSkeleton()
+                        if (currentAccount == null) {
+                            if (isLoading) {
+                                AccountHeaderSkeleton()
+                            } else {
+                                LoggedOutHeaderCard(
+                                    onClick = { navigator.navigate(LoginPageDestination) }
+                                )
+                            }
                         } else {
-                            AccountHeaderCard(
+                            SelfProfileHeader(
                                 account = currentAccount,
-                                concernNum = concernNum,
-                                fansNum = fansNum,
-                                postsNum = postsNum,
-                                onClick = {
-                                    val acc = currentAccount
-                                    if (acc != null) {
-                                        navigator.navigate(
-                                            UserProfilePageDestination(acc.uid.toLong())
+                                user = user?.get(),
+                                onClickCard = {
+                                    navigator.navigate(
+                                        UserProfilePageDestination(
+                                            currentAccount.uid.toLong()
                                         )
-                                    } else {
-                                        navigator.navigate(LoginPageDestination)
-                                    }
+                                    )
+                                },
+                                onEditProfile = { context.goToActivity<EditProfileActivity>() },
+                                onCopyId = {
+                                    TiebaUtil.copyText(
+                                        context,
+                                        currentAccount.uid,
+                                        context.getString(R.string.toast_copy_user_id),
+                                    )
+                                },
+                                onFollowListClick = {
+                                    navigator.navigate(
+                                        FollowListPageDestination(
+                                            currentAccount.uid.toLong()
+                                        )
+                                    )
                                 },
                             )
                         }
@@ -337,24 +351,91 @@ internal fun GlasmioUserPage(viewModel: UserViewModel) {
 }
 
 /**
- * 头部卡片：60dp 圆头像 + 名字（22sp semibold）+ 一行统计 / 「点击登录」+ 右侧 chevron。
+ * 已登录的账户卡：**直接复用他人主页那套资料卡**（`UserProfileCard` + `UserProfileCardSpec`）。
  *
- * 整卡可点：已登录 → 个人主页；未登录 → 登录页。统计数字与个人主页「账号」组里的
- * 行尾数字同源，都是 [Account] 上由 `UserViewModel` 拉回来的真实字段
- * （`concernNum` / `fansNum` / `postNum`）。
+ * - 头像 80dp 圆、26dp 白卡 + 1dp 描边、卡内 12dp 纵向留白；
+ * - 名字 26sp + 性别；`ID xxx · 河北 · 10.1 YEAR`；关注 / 粉丝 / 获赞；简介；
+ * - 墨迹对齐由 `UserProfileCard` 里的 `InkLine` 负责（名字顶齐头像顶、数据底齐头像底）；
+ * - `isSelf` 的动作胶囊「编辑资料」放在卡片下方右对齐（本页没有 tab 行可挂）。
  */
 @Composable
-private fun AccountHeaderCard(
-    account: Account?,
-    concernNum: Int,
-    fansNum: Int,
-    postsNum: Int,
-    onClick: () -> Unit,
+private fun SelfProfileHeader(
+    account: Account,
+    user: User?,
+    onClickCard: () -> Unit,
+    onEditProfile: () -> Unit,
+    onCopyId: () -> Unit,
+    onFollowListClick: () -> Unit,
 ) {
-    val colors = GlasmioTheme.colors
-    val name = account?.let { acc ->
-        acc.nameShow?.takeIf { it.isNotBlank() } ?: acc.name
+    val spec = remember(account, user) { myProfileCardSpec(account, user) }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        UserProfileCard(
+            spec = spec,
+            nameSp = 26.sp,
+            onCopyIdClick = onCopyId,
+            onFollowListClick = onFollowListClick,
+            modifier = Modifier
+                .fillMaxWidth()
+                // 整卡可点 → 自己的个人主页（旧版账户卡的行为）；先 clip 保证 ripple 不越过圆角
+                .clip(RoundedCornerShape(26.dp))
+                .clickable(role = Role.Button, onClick = onClickCard),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            ProfileActionPill(
+                action = ProfileAction.EditProfile,
+                label = stringResource(id = R.string.menu_edit_info),
+                onClick = onEditProfile,
+            )
+        }
     }
+}
+
+/**
+ * 把 `Account`（本地缓存）与 `User`（profile 接口）拍平成资料卡 spec。
+ *
+ * `ip_address` / `total_agree_num` 只在 `User` 上有；网络回来之前先用 Account 的字段兜底
+ * （IP 留空、获赞 0），布局不变，数据到了原地刷新。
+ */
+private fun myProfileCardSpec(account: Account, user: User?): UserProfileCardSpec {
+    if (user != null) {
+        return UserProfileCardSpec(
+            name = user.name,
+            nameShow = user.nameShow,
+            sex = user.sex,
+            id = user.id,
+            ipAddress = user.ip_address,
+            tbAge = user.tb_age,
+            concernNum = user.concern_num,
+            fansNum = user.fans_num,
+            agreeNum = user.total_agree_num,
+            intro = user.intro,
+            portraitUrl = StringUtil.getBigAvatarUrl(user.portrait),
+        )
+    }
+    return UserProfileCardSpec(
+        name = account.name,
+        nameShow = account.nameShow.orEmpty(),
+        sex = account.sex?.toIntOrNull() ?: 0,
+        id = account.uid.toLongOrNull() ?: 0L,
+        ipAddress = "",
+        tbAge = account.tbAge.orEmpty(),
+        concernNum = account.concernNum?.toIntOrNull() ?: 0,
+        fansNum = account.fansNum?.toIntOrNull() ?: 0,
+        agreeNum = 0,
+        intro = account.intro.orEmpty(),
+        portraitUrl = StringUtil.getBigAvatarUrl(account.portrait),
+    )
+}
+
+/** 未登录的账户卡：保持原来的「未登录 / 点击登录」入口（点击进登录页）。 */
+@Composable
+private fun LoggedOutHeaderCard(onClick: () -> Unit) {
+    val colors = GlasmioTheme.colors
     GlasmioGroupedList {
         Row(
             modifier = Modifier
@@ -363,35 +444,39 @@ private fun AccountHeaderCard(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            HeaderAvatar(account = account)
+            Box(
+                modifier = Modifier
+                    .size(60.dp)
+                    .clip(CircleShape)
+                    .background(colors.systemGray5),
+                contentAlignment = Alignment.Center,
+            ) {
+                SfIcon(
+                    systemName = "person.fill",
+                    contentDescription = null,
+                    size = 30.dp,
+                    tint = colors.secondaryContent,
+                )
+            }
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = name ?: stringResource(id = R.string.status_not_logged_in),
+                    text = stringResource(id = R.string.status_not_logged_in),
                     style = IosTypography.title2.copy(fontWeight = FontWeight.SemiBold),
                     color = colors.content,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(modifier = Modifier.height(3.dp))
-                if (account != null) {
-                    HeaderStatsLine(
-                        concernNum = concernNum,
-                        fansNum = fansNum,
-                        postsNum = postsNum,
-                    )
-                } else {
-                    Text(
-                        text = stringResource(id = R.string.mine_click_to_login),
-                        style = IosTypography.footnote,
-                        color = colors.secondaryContent,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    text = stringResource(id = R.string.mine_click_to_login),
+                    style = IosTypography.footnote,
+                    color = colors.secondaryContent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             Spacer(modifier = Modifier.width(8.dp))
-            // 与设置页的行 chevron 完全同源：22dp、accent 着色、RTL 下镜像。
             SfIcon(
                 systemName = "chevron.right",
                 contentDescription = null,
@@ -400,79 +485,6 @@ private fun AccountHeaderCard(
                 tint = colors.accent,
             )
         }
-    }
-}
-
-/** 60dp 圆头像；未登录（或账号没有 portrait 字段）用 `person.fill` 占位。 */
-@Composable
-private fun HeaderAvatar(account: Account?) {
-    val colors = GlasmioTheme.colors
-    val portrait = account?.portrait?.takeIf { it.isNotBlank() }
-    if (portrait != null) {
-        Avatar(
-            data = StringUtil.getAvatarUrl(portrait),
-            size = 60.dp,
-            contentDescription = stringResource(id = R.string.desc_user_avatar),
-        )
-    } else {
-        Box(
-            modifier = Modifier
-                .size(60.dp)
-                .clip(CircleShape)
-                .background(colors.systemGray5),
-            contentAlignment = Alignment.Center,
-        ) {
-            SfIcon(
-                systemName = "person.fill",
-                contentDescription = null,
-                size = 30.dp,
-                tint = colors.secondaryContent,
-            )
-        }
-    }
-}
-
-/**
- * 名字下面那一行：「关注 12 · 粉丝 34 · 回帖 56」。
- *
- * 标签用次级色、数字用主内容色（semibold），分隔点用次级色 —— 既保持一行 13sp 的克制，
- * 又让三个数字成为视觉锚点。整行单行省略，不换行。
- */
-@Composable
-private fun HeaderStatsLine(concernNum: Int, fansNum: Int, postsNum: Int) {
-    val colors = GlasmioTheme.colors
-    val followLabel = stringResource(id = R.string.text_stat_follow)
-    val fansLabel = stringResource(id = R.string.text_stat_fans)
-    val postsLabel = stringResource(id = R.string.mine_stat_replies)
-    val labelColor = colors.secondaryContent
-    val valueColor = colors.content
-    val text = buildAnnotatedString {
-        appendStatSegment(followLabel, concernNum, labelColor, valueColor, first = true)
-        appendStatSegment(fansLabel, fansNum, labelColor, valueColor, first = false)
-        appendStatSegment(postsLabel, postsNum, labelColor, valueColor, first = false)
-    }
-    Text(
-        text = text,
-        style = IosTypography.footnote,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
-}
-
-private fun AnnotatedString.Builder.appendStatSegment(
-    label: String,
-    value: Int,
-    labelColor: Color,
-    valueColor: Color,
-    first: Boolean,
-) {
-    if (!first) {
-        withStyle(SpanStyle(color = labelColor)) { append(" · ") }
-    }
-    withStyle(SpanStyle(color = labelColor)) { append(label) }
-    append(" ")
-    withStyle(SpanStyle(color = valueColor, fontWeight = FontWeight.SemiBold)) {
-        append(value.toString())
     }
 }
 

@@ -4,10 +4,13 @@ import androidx.compose.runtime.Stable
 import com.huanchengfly.tieba.post.App
 import com.huanchengfly.tieba.post.api.TiebaApi
 import com.huanchengfly.tieba.post.utils.DatabaseUtil
+import com.huanchengfly.tieba.post.api.models.protos.User
 import com.huanchengfly.tieba.post.api.models.protos.profile.ProfileResponse
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
 import com.huanchengfly.tieba.post.arch.BaseViewModel
 import com.huanchengfly.tieba.post.arch.CommonUiEvent
+import com.huanchengfly.tieba.post.arch.ImmutableHolder
+import com.huanchengfly.tieba.post.arch.wrapImmutable
 import com.huanchengfly.tieba.post.arch.PartialChange
 import com.huanchengfly.tieba.post.arch.PartialChangeProducer
 import com.huanchengfly.tieba.post.arch.UiEvent
@@ -77,7 +80,10 @@ class UserViewModel @Inject constructor() : BaseViewModel<UserUiIntent, UserPart
                                     loadSuccess = true
                                 }
                                 DatabaseUtil.updateAccount(account)
-                                UserPartialChange.Refresh.Success(account = account)
+                                UserPartialChange.Refresh.Success(
+                                    account = account,
+                                    user = user.wrapImmutable(),
+                                )
                             }
                     .onStart {
                         emit(UserPartialChange.Refresh.Start)
@@ -113,7 +119,12 @@ sealed interface UserPartialChange : PartialChange<UserUiState> {
                     if (isLocal) {
                         oldState.copy(account = account)
                     } else {
-                        oldState.copy(isLoading = false, account = account)
+                        oldState.copy(
+                            isLoading = false,
+                            account = account,
+                            // 本地缓存的那份是启动瞬间的老数据，网络回来前先沿用
+                            user = user ?: oldState.user,
+                        )
                     }
                 }
                 is Failure -> oldState.copy(isLoading = false)
@@ -123,7 +134,11 @@ sealed interface UserPartialChange : PartialChange<UserUiState> {
 
         data object NotLogin : Refresh()
 
-        data class Success(val account: Account, val isLocal: Boolean = false) : Refresh()
+        data class Success(
+            val account: Account,
+            val isLocal: Boolean = false,
+            val user: ImmutableHolder<User>? = null,
+        ) : Refresh()
 
         data class Failure(val errorMessage: String) : Refresh()
     }
@@ -131,7 +146,9 @@ sealed interface UserPartialChange : PartialChange<UserUiState> {
 
 data class UserUiState(
     val isLoading: Boolean = false,
-    val account: Account? = null
+    val account: Account? = null,
+    /** 自己的完整 User（profile 接口）：资料卡要的 ip_address / total_agree_num 只在这里。 */
+    val user: ImmutableHolder<User>? = null,
 ) : UiState
 
 sealed interface UserUiEvent : UiEvent
