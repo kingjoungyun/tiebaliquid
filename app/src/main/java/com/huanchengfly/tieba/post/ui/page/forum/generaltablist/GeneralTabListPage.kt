@@ -68,6 +68,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.MyLazyColumn
 import com.huanchengfly.tieba.post.ui.widgets.compose.VerticalDivider
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
 import com.huanchengfly.tieba.post.ui.common.theme.glass.AppTokens
 import com.huanchengfly.tieba.post.ui.page.main.home.PostCard
@@ -266,36 +267,7 @@ fun GeneralTabListPage(
     }
 }
 
-private enum class ItemType { Top, PlainText, SingleMedia, MultiMedia, Video }
-
-@Composable
-private fun TopThreadItem(
-    title: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    type: String = stringResource(id = R.string.content_top),
-) {
-    Row(
-        modifier = modifier
-            .debounceClickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Chip(
-            text = type,
-            shape = RoundedCornerShape(3.dp)
-        )
-        Text(
-            text = title,
-            style = MaterialTheme.typography.subtitle2,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-            fontSize = 15.sp
-        )
-    }
-}
+private enum class ItemType { PlainText, SingleMedia, MultiMedia, Video }
 
 @Composable
 private fun ThreadList(
@@ -314,6 +286,10 @@ private fun ThreadList(
     }
     val navigationBarsPadding = WindowInsets.navigationBars.asPaddingValues()
     val layoutDirection = LocalLayoutDirection.current
+        // §29.3：置顶帖只出现在「置顶」页，分类列表里过滤掉（数据本身不动，分页还要用）。
+        val visibleItems = remember(items) {
+            items.filter { it.thread.get { isTop } != 1 }.toImmutableList()
+        }
     MyLazyColumn(
         state = state,
         modifier = Modifier.fillMaxSize(),
@@ -325,20 +301,17 @@ private fun ThreadList(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         itemsIndexed(
-            items = items,
+            items = visibleItems,
             key = { index, (holder) ->
                 val (item) = holder
                 "${index}_${item.id}"
             },
             contentType = { _, (holder) ->
                 val (item) = holder
-                if (item.isTop == 1) ItemType.Top
-                else {
-                    if (item.media.isNotEmpty())
-                        if (item.media.size == 1) ItemType.SingleMedia else ItemType.MultiMedia
-                    else if (item.videoInfo != null) ItemType.Video
-                    else ItemType.PlainText
-                }
+                if (item.media.isNotEmpty())
+                    if (item.media.size == 1) ItemType.SingleMedia else ItemType.MultiMedia
+                else if (item.videoInfo != null) ItemType.Video
+                else ItemType.PlainText
             }
         ) { index, (holder, blocked) ->
             BlockableContent(
@@ -348,33 +321,20 @@ private fun ThreadList(
                     .fillMaxWidth()
                     .padding(vertical = 8.dp, horizontal = 16.dp),
             ) {
-                val (item) = holder
                 Column(
                     modifier = Modifier.fillMaxWidth(itemFraction)
                 ) {
-                    if (item.isTop == 1) {
-                        val title = item.title.takeUnless { it.isBlank() } ?: item.abstractText
-                        TopThreadItem(
-                            title = title,
-                            onClick = { onItemClicked(item) },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    } else {
-                        if (index > 0) {
-                            if (items[index - 1].thread.get { isTop } == 1) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                            }
-                            VerticalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        }
-                        PostCard(
-                            item = holder,
-                            onClick = onItemClicked,
-                            onClickReply = onItemReplyClicked,
-                            onAgree = onAgree,
-                            onClickUser = onUserClicked,
-                            modifier = Modifier.fillMaxWidth(itemFraction),
-                        )
+                    if (index > 0) {
+                        VerticalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     }
+                    PostCard(
+                        item = holder,
+                        onClick = onItemClicked,
+                        onClickReply = onItemReplyClicked,
+                        onAgree = onAgree,
+                        onClickUser = onUserClicked,
+                        modifier = Modifier.fillMaxWidth(itemFraction),
+                    )
                 }
             }
         }

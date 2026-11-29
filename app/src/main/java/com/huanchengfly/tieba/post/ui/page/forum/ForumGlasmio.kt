@@ -510,10 +510,20 @@ fun ForumPartitionSheet(
 @Composable
 fun ForumActionPill(
     forum: ForumInfo,
+    isLoggedIn: Boolean,
     onClick: () -> Unit,
+    onLoginClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     when {
+        // 未登录也要有动作入口：显示「关注」，点击进登录页（与「我的」页一致）。
+        !isLoggedIn -> ProfileActionPill(
+            action = ProfileAction.Follow,
+            onClick = onLoginClick,
+            modifier = modifier,
+            label = stringResource(R.string.button_follow),
+        )
+
         forum.is_like != 1 -> ProfileActionPill(
             action = ProfileAction.Follow,
             onClick = onClick,

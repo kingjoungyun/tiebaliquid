@@ -70,6 +70,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.VerticalDivider
 import com.huanchengfly.tieba.post.ui.widgets.compose.debounceClickable
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import com.huanchengfly.tieba.post.ui.common.theme.glass.AppTokens
 
 private fun getFirstLoadIntent(
@@ -111,7 +112,7 @@ private fun getLoadMoreIntent(
 }
 
 private enum class ItemType {
-    Top, PlainText, SingleMedia, MultiMedia, Video
+    PlainText, SingleMedia, MultiMedia, Video
 }
 
 @Composable
@@ -138,43 +139,12 @@ private fun GoodClassifyTabs(
 }
 
 @Composable
-private fun TopThreadItem(
-    title: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    type: String = stringResource(id = R.string.content_top),
-) {
-    Row(
-        modifier = modifier
-            .debounceClickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Chip(
-            text = type,
-            shape = RoundedCornerShape(3.dp)
-        )
-        Text(
-            text = title,
-            style = MaterialTheme.typography.subtitle2,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-            fontSize = 15.sp
-        )
-    }
-}
-
-@Composable
 private fun ThreadList(
     state: LazyListState,
     items: ImmutableList<ThreadItemData>,
     onItemClicked: (ThreadInfo) -> Unit,
     onItemReplyClicked: (ThreadInfo) -> Unit,
     onAgree: (ThreadInfo) -> Unit,
-    forumRuleTitle: String? = null,
-    onOpenForumRule: (() -> Unit)? = null,
     onOriginThreadClicked: (OriginThreadInfo) -> Unit = {},
     onUserClicked: (User) -> Unit = {},
     forumNameFallback: String? = null,
@@ -186,6 +156,11 @@ private fun ThreadList(
         else -> 1f
     }
     val navigationBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        // §29.3：吧规 + 置顶帖只出现在「置顶」页，帖子列表里过滤掉，避免两处入口重复。
+        // 只过滤渲染层：`items` / `threadListIds` 保持原始数据（分页接口还要用原始 id 列表）。
+        val visibleItems = remember(items) {
+            items.filter { it.thread.get { isTop } != 1 }.toImmutableList()
+        }
     MyLazyColumn(
         state = state,
         horizontalAlignment = Alignment.Start,
@@ -198,34 +173,19 @@ private fun ThreadList(
         ),
         verticalArrangement = Arrangement.spacedBy(com.huanchengfly.tieba.post.ui.page.main.home.PostCardTokens.CardGap),
     ) {
-        if (!forumRuleTitle.isNullOrEmpty()) {
-            item(key = "ForumRule") {
-                TopThreadItem(
-                    title = forumRuleTitle,
-                    onClick = {
-                        onOpenForumRule?.invoke()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    type = stringResource(id = R.string.desc_forum_rule)
-                )
-            }
-        }
         itemsIndexed(
-            items = items,
+            items = visibleItems,
             key = { index, (holder) ->
                 val (item) = holder
                 "${index}_${item.id}"
             },
             contentType = { _, (holder) ->
                 val (item) = holder
-                if (item.isTop == 1) ItemType.Top
-                else {
-                    if (item.media.isNotEmpty())
-                        if (item.media.size == 1) ItemType.SingleMedia else ItemType.MultiMedia
-                    else if (item.videoInfo != null)
-                        ItemType.Video
-                    else ItemType.PlainText
-                }
+                if (item.media.isNotEmpty())
+                    if (item.media.size == 1) ItemType.SingleMedia else ItemType.MultiMedia
+                else if (item.videoInfo != null)
+                    ItemType.Video
+                else ItemType.PlainText
             }
         ) { index, (holder, blocked) ->
             BlockableContent(
@@ -234,35 +194,22 @@ private fun ThreadList(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 val (item) = holder
-                                Column(
+                Column(
                     modifier = Modifier.fillMaxWidth(itemFraction)
                 ) {
-                    if (item.isTop == 1) {
-                        val title = item.title.takeUnless { it.isBlank() } ?: item.abstractText
-                        TopThreadItem(
-                            title = title,
-                            onClick = { onItemClicked(item) },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    } else {
-                        if (index > 0) {
-                            if (items[index - 1].thread.get { isTop } == 1) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                            }
-                            VerticalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        }
-                        PostCard(
-                            item = holder,
-                            onClick = onItemClicked,
-                            onClickReply = onItemReplyClicked,
-                            onAgree = onAgree,
-                            onClickUser = onUserClicked,
-                            forumNameFallback = forumNameFallback,
-                            modifier = Modifier.fillMaxWidth(itemFraction),
-                        )
+                    if (index > 0) {
+                        VerticalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     }
+                    PostCard(
+                        item = holder,
+                        onClick = onItemClicked,
+                        onClickReply = onItemReplyClicked,
+                        onAgree = onAgree,
+                        onClickUser = onUserClicked,
+                        forumNameFallback = forumNameFallback,
+                        modifier = Modifier.fillMaxWidth(itemFraction),
+                    )
                 }
-            
             }
         }
     }
@@ -332,10 +279,6 @@ fun ForumThreadListPage(
     val currentPage by viewModel.uiState.collectPartialAsState(
         prop1 = ForumThreadListUiState::currentPage,
         initial = 1
-    )
-    val forumRuleTitle by viewModel.uiState.collectPartialAsState(
-        prop1 = ForumThreadListUiState::forumRuleTitle,
-        initial = null
     )
     val threadList by viewModel.uiState.collectPartialAsState(
         prop1 = ForumThreadListUiState::threadList,
@@ -428,10 +371,6 @@ fun ForumThreadListPage(
                                 it.agree?.hasAgree ?: 0
                             )
                         )
-                    },
-                    forumRuleTitle = forumRuleTitle,
-                    onOpenForumRule = {
-                        navigator.navigate(ForumRuleDetailPageDestination(forumId))
                     },
                     onOriginThreadClicked = {
                         navigator.navigate(

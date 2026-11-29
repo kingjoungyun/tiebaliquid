@@ -41,12 +41,14 @@ import androidx.compose.material.SnackbarHostState
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -102,6 +104,7 @@ import com.huanchengfly.tieba.post.ui.page.destinations.ForumDetailPageDestinati
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumPinnedPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumSearchPostPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.HotTopicListPageDestination
+import com.huanchengfly.tieba.post.ui.page.destinations.LoginPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ReplyPageDestination
 import com.huanchengfly.tieba.post.ui.page.forum.generaltablist.GeneralTabListPage
 import com.huanchengfly.tieba.post.ui.page.forum.generaltablist.GeneralTabListUiEvent
@@ -574,6 +577,9 @@ fun ForumPage(
         } else context.toastShort(R.string.toast_add_thread_failed)
     }
 
+    // 吧内最新列表的排序（回复时间 / 发帖时间）：原来在「最新」tab 的菜单里，旧 tab 行移除后收进 ⋯ 菜单。
+    var forumSortType by remember { mutableIntStateOf(getSortType(context, forumName)) }
+
     // 顶栏与悬浮条共用的「更多」菜单内容（热榜 / 分享 / 发送到桌面 / 取消关注）
     val forumMenuContent: @Composable MenuScope.() -> Unit = {
         // 热榜的入口：HotTopicListPage 一直带 @Destination，但全仓没有导航到它的地方，
@@ -629,6 +635,68 @@ fun ForumPage(
             }
         ) {
             Text(text = stringResource(id = R.string.title_send_to_desktop))
+        }
+        DropdownMenuItem(
+            onClick = {},
+            enabled = false,
+        ) {
+            Text(
+                text = stringResource(id = R.string.menu_sort_title),
+                fontSize = 12.sp,
+                color = AppTokens.textSecondary,
+            )
+        }
+        DropdownMenuItem(
+            onClick = {
+                if (forumSortType != 0) {
+                    forumSortType = 0
+                    coroutineScope.launch {
+                        setSortType(context, forumName, 0)
+                        emitGlobalEvent(
+                            ForumThreadListUiEvent.Refresh(isGood = false, sortType = 0)
+                        )
+                    }
+                }
+                dismiss()
+            }
+        ) {
+            Text(
+                text = stringResource(id = R.string.title_sort_by_reply),
+                modifier = Modifier.weight(1f),
+            )
+            if (forumSortType == 0) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = AppTokens.primary,
+                )
+            }
+        }
+        DropdownMenuItem(
+            onClick = {
+                if (forumSortType != 1) {
+                    forumSortType = 1
+                    coroutineScope.launch {
+                        setSortType(context, forumName, 1)
+                        emitGlobalEvent(
+                            ForumThreadListUiEvent.Refresh(isGood = false, sortType = 1)
+                        )
+                    }
+                }
+                dismiss()
+            }
+        ) {
+            Text(
+                text = stringResource(id = R.string.title_sort_by_send),
+                modifier = Modifier.weight(1f),
+            )
+            if (forumSortType == 1) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = AppTokens.primary,
+                )
+            }
         }
         DropdownMenuItem(
             onClick = {
@@ -859,12 +927,17 @@ fun ForumPage(
                                         ?: forumOtherPartitionsLabel
                                     else -> forumOtherPartitionsLabel
                                 }
+                                // 未登录也显示「关注」胶囊（点击进登录页）；已登录 + 安全模式时隐藏写操作入口。
                                 val forumActionPill: (@Composable () -> Unit)? =
-                                    if (account != null && !context.appPreferences.safeMode) {
+                                    if (account == null || !context.appPreferences.safeMode) {
                                         {
                                             forumInfo?.let { holder ->
                                                 ForumActionPill(
                                                     forum = holder.get(),
+                                                    isLoggedIn = account != null,
+                                                    onLoginClick = {
+                                                        navigator.navigate(LoginPageDestination)
+                                                    },
                                                     onClick = {
                                                         val (forum) = holder
                                                         when {
