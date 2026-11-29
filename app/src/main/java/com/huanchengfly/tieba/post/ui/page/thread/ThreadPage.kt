@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.appendInlineContent
@@ -56,6 +57,7 @@ import androidx.compose.material.ProvideTextStyle
 import androidx.compose.material.SnackbarDuration
 import androidx.compose.material.SnackbarResult
 import androidx.compose.material.Surface
+import androidx.compose.material.Divider
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ChromeReaderMode
@@ -1400,62 +1402,78 @@ fun ThreadPage(
         )
     }
 
-    fun LazyListScope.latestPosts(desc: Boolean) {
+    // §30 阅读面：楼层区是一整块白面，26dp 顶角只切一次；先算出「首块」落在哪一段。
+    val sortDesc = curSortType == ThreadSortType.SORT_TYPE_DESC
+    val hasFloorData = data.isNotEmpty()
+    val hasLatestFloor = latestPosts.isNotEmpty()
+    val firstFloorIsTip = !hasFloorData && hasLatestFloor && !sortDesc
+    val firstFloorIsLatest = hasLatestFloor && !firstFloorIsTip && (sortDesc || !hasFloorData)
+    val firstFloorIsLoadPrevious = hasPrevious && !firstFloorIsLatest && !firstFloorIsTip
+    val firstFloorIsData =
+        hasFloorData && !firstFloorIsLatest && !firstFloorIsTip && !firstFloorIsLoadPrevious
+
+    fun LazyListScope.latestPosts(desc: Boolean, tipFirst: Boolean, itemsFirst: Boolean) {
         if (latestPosts.isNotEmpty()) {
             if (!desc) {
                 item("LatestPostsTip") {
                     Container {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            VerticalDivider(modifier = Modifier.weight(1f))
-                            Text(
-                                text = stringResource(id = R.string.below_is_latest_post),
-                                color = AppTokens.textSecondary,
-                                style = MaterialTheme.typography.caption,
-                            )
-                            VerticalDivider(modifier = Modifier.weight(1f))
+                        FloorSurface(first = tipFirst, showDivider = !tipFirst) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                VerticalDivider(modifier = Modifier.weight(1f))
+                                Text(
+                                    text = stringResource(id = R.string.below_is_latest_post),
+                                    color = AppTokens.textSecondary,
+                                    style = MaterialTheme.typography.caption,
+                                )
+                                VerticalDivider(modifier = Modifier.weight(1f))
+                            }
                         }
                     }
                 }
             }
-            items(
+            itemsIndexed(
                 items = latestPosts,
-                key = { (item) -> "LatestPost_${item.get { id }}" },
-                contentType = { "latestPost" }
-            ) { postItem ->
+                key = { _, item -> "LatestPost_${item.post.get { id }}" },
+                contentType = { _, _ -> "latestPost" }
+            ) { index, postItem ->
                 // 命中屏蔽词的楼层直接不渲染
-                if (postItem.hidden) return@items
+                if (postItem.hidden) return@itemsIndexed
                 Container {
-                    PostCard(
-                        postItem.post,
-                        postItem.contentRenders,
-                        postItem.subPosts,
-                        postItem.blocked
-                    )
+                    FloorSurface(first = itemsFirst && index == 0) {
+                        PostCard(
+                            postItem.post,
+                            postItem.contentRenders,
+                            postItem.subPosts,
+                            postItem.blocked
+                        )
+                    }
                 }
             }
             if (desc) {
                 item("LatestPostsTip") {
                     Container {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            VerticalDivider(modifier = Modifier.weight(1f))
-                            Text(
-                                text = stringResource(id = R.string.above_is_latest_post),
-                                color = AppTokens.textSecondary,
-                                style = MaterialTheme.typography.caption,
-                            )
-                            VerticalDivider(modifier = Modifier.weight(1f))
+                        FloorSurface(first = false, showDivider = false) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                VerticalDivider(modifier = Modifier.weight(1f))
+                                Text(
+                                    text = stringResource(id = R.string.above_is_latest_post),
+                                    color = AppTokens.textSecondary,
+                                    style = MaterialTheme.typography.caption,
+                                )
+                                VerticalDivider(modifier = Modifier.weight(1f))
+                            }
                         }
                     }
                 }
@@ -1707,7 +1725,8 @@ fun ThreadPage(
                                 top = threadTopInset,
                                 // overlay 底栏不再占 Scaffold 高度：把「胶囊 + 边距 + 导航栏」
                                 // 放进 contentPadding，最后一条能滚到胶囊上方，滚动时内容从底下穿过。
-                                bottom = threadBottomInset,
+                                // §30：楼层白面存在时底部留白改由白面 footer 承担，白面才能「底部到底」。
+                                bottom = if (hasFloorData || hasLatestFloor) 0.dp else threadBottomInset,
                             ),
                         ) {
                             item(key = "FirstPost") {
@@ -1805,11 +1824,12 @@ fun ThreadPage(
                             // 维持 animateScrollToItem(1/2/+n) 的 index 语义。
                             item(key = "ThreadHeader") {}
                             if (curSortType == ThreadSortType.SORT_TYPE_DESC) {
-                                latestPosts(true)
+                                latestPosts(true, tipFirst = false, itemsFirst = firstFloorIsLatest)
                             }
                             item(key = "LoadPreviousBtn") {
                                 if (hasPrevious) {
                                     Container {
+                                        FloorSurface(first = firstFloorIsLoadPrevious) {
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -1845,6 +1865,7 @@ fun ThreadPage(
                                                 fontSize = 14.sp
                                             )
                                         }
+                                        }
                                     }
                                 }
                             }
@@ -1878,25 +1899,34 @@ fun ThreadPage(
                                     }
                                 }
                             } else {
-                                items(
+                                itemsIndexed(
                                     items = data,
-                                    key = { (item) -> "Post_${item.get { id }}" },
-                                    contentType = { "post" }
-                                ) { postItem ->
+                                    key = { _, item -> "Post_${item.post.get { id }}" },
+                                    contentType = { _, _ -> "post" }
+                                ) { index, postItem ->
                                     // 命中屏蔽词的楼层直接不渲染
-                                    if (postItem.hidden) return@items
+                                    if (postItem.hidden) return@itemsIndexed
                                     Container {
-                                        PostCard(
-                                            postItem.post,
-                                            postItem.contentRenders,
-                                            postItem.subPosts,
-                                            postItem.blocked
-                                        )
+                                        FloorSurface(first = firstFloorIsData && index == 0) {
+                                            PostCard(
+                                                postItem.post,
+                                                postItem.contentRenders,
+                                                postItem.subPosts,
+                                                postItem.blocked
+                                            )
+                                        }
                                     }
                                 }
                             }
                             if (curSortType != ThreadSortType.SORT_TYPE_DESC) {
-                                latestPosts(false)
+                                latestPosts(false, tipFirst = firstFloorIsTip, itemsFirst = false)
+                            }
+                            if (hasFloorData || hasLatestFloor) {
+                                item(key = "FloorSurfaceFooter") {
+                                    FloorSurface(first = false, showDivider = false) {
+                                        Spacer(modifier = Modifier.height(threadBottomInset))
+                                    }
+                                }
                             }
                         }
                     }
@@ -2049,6 +2079,43 @@ private fun GlasmioMainPostCard(
     }
 }
 
+/**
+ * §30 阅读面：楼层区的一整块白色内容面（不是每层一张卡）。
+ *
+ * 每个楼层 item 都画同一块面：左右 8dp gutter、白底、上下连续拼接；只有第一块切
+ * 26dp 顶角、最后一块不切底角，所以视觉上是一整块。非首块顶部画 1px 分隔线，
+ * 左侧缩进 16dp。
+ */
+@Composable
+private fun FloorSurface(
+    first: Boolean,
+    showDivider: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp)
+            .then(
+                if (first) {
+                    Modifier.clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+                } else {
+                    Modifier
+                }
+            )
+            .background(AppTokens.floorSurface),
+    ) {
+        if (!first && showDivider) {
+            Divider(
+                modifier = Modifier.padding(start = 16.dp),
+                color = AppTokens.floorSeparator,
+                thickness = 1.dp,
+            )
+        }
+        content()
+    }
+}
+
 @Composable
 private fun GlasmioFloorRow(
     post: Post,
@@ -2071,7 +2138,7 @@ private fun GlasmioFloorRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 7.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Avatar(
             data = StringUtil.getAvatarUrl(author.portrait),

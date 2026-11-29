@@ -111,6 +111,22 @@ object AppTokens {
     val separator: Color get() = divider
 
     /**
+     * §30 阅读面：楼层区的一整块白色内容面。
+     *
+     * 浅色 = [card]（白）；深色 = [card]（#1C1C1E）。页面仍是 [groupedBackground]，
+     * 左右 8dp gutter 露出来的就是外壳灰/黑。
+     */
+    val floorSurface: Color get() = card
+
+    /** §30 楼层分隔线：浅色 6% 黑 / 深色 12% 白（1px，左侧缩进 16dp）。 */
+    val floorSeparator: Color
+        get() = if (isNightMode) {
+            Color.White.copy(alpha = 0.12f)
+        } else {
+            Color.Black.copy(alpha = 0.06f)
+        }
+
+    /**
      * 破坏性操作色（删除 / 退出账号 / 举报 …）。
      *
      * **不来自 XML 主题**：XML 主题 没有对应语义（历史原因，danger 只在个别页面
