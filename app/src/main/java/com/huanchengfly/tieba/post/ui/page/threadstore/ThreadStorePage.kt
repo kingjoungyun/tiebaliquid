@@ -2,6 +2,8 @@ package com.huanchengfly.tieba.post.ui.page.threadstore
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -72,6 +74,7 @@ import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import com.huanchengfly.tieba.post.ui.common.theme.glass.AppTokens
 import com.huanchengfly.tieba.post.arch.wrapImmutable
 import com.huanchengfly.tieba.post.ui.page.main.home.PostCard
+import com.huanchengfly.tieba.post.ui.page.main.home.PostCardTokens
 import com.huanchengfly.tieba.post.api.models.protos.Media
 import com.huanchengfly.tieba.post.api.models.protos.ThreadInfo
 import com.huanchengfly.tieba.post.api.models.protos.User
@@ -172,7 +175,12 @@ fun ThreadStorePage(
                             loadEnd = !hasMore,
                             lazyListState = lazyListState
                         ) {
-                            MyLazyColumn(state = lazyListState) {
+                            MyLazyColumn(
+                                state = lazyListState,
+                                // 左右 16dp + 卡片间距 10dp（与首页 / 吧页 / 主页一致）
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(PostCardTokens.CardGap),
+                            ) {
                                 items(
                                     items = data,
                                     key = { it.threadId }
@@ -220,7 +228,7 @@ fun ThreadStorePage(
                                             onClickForum = { forum ->
                                                 navigator.navigate(ForumPageDestination(forum.name))
                                             },
-                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                            modifier = Modifier.fillMaxWidth(),
                                         )
                                     }
                                 }
@@ -263,7 +271,7 @@ private fun StoreItem(
         Column(
             modifier = modifier
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(PostCardTokens.CardGap),
         ) {
             UserHeader(
                 avatar = {

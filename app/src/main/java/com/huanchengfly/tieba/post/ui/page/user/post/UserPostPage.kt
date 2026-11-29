@@ -43,6 +43,7 @@ import com.huanchengfly.tieba.post.arch.wrapImmutable
 import com.huanchengfly.tieba.post.api.models.protos.ThreadInfo
 import com.huanchengfly.tieba.post.api.models.protos.User
 import com.huanchengfly.tieba.post.ui.page.main.home.PostCard
+import com.huanchengfly.tieba.post.ui.page.main.home.PostCardTokens
 import com.huanchengfly.tieba.post.arch.GlobalEvent
 import com.huanchengfly.tieba.post.arch.collectPartialAsState
 import com.huanchengfly.tieba.post.arch.getOrNull
@@ -313,7 +314,11 @@ private fun UserPostList(
     onClickForum: (name: String) -> Unit = {},
     onClickOriginThread: (threadId: Long) -> Unit = {},
 ) {
-    MyLazyColumn(state = lazyListState) {
+    MyLazyColumn(
+        state = lazyListState,
+        // 卡片间距统一为 PostCardTokens.CardGap（首页 / 吧页 / 主页一致）。
+        verticalArrangement = Arrangement.spacedBy(PostCardTokens.CardGap),
+    ) {
         items(
             items = data,
             key = {
@@ -352,7 +357,8 @@ fun UserPostItem(
             item = remember(item) { wrapImmutable(item.get().toPostCardThreadInfo()) },
             onClick = { onClick(it.threadId, null, false) },
             onAgree = { onAgree(item.get()) },
-            modifier = modifier,
+            // 左右 16dp 与首页一致（列表本身不加 contentPadding，回帖分支自带 16dp）
+            modifier = modifier.padding(horizontal = 16.dp),
             onClickReply = { onClickReply(item.get()) },
             onClickUser = { onClickUser(it.id) },
             onClickForum = { onClickForum(it.name) },
@@ -374,7 +380,8 @@ fun UserPostItem(
                 Column {
                     post.contents.fastForEach {
                         Column(
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            // 同一回帖内多个内容块之间的间距，与卡片间距统一到 CardGap
+                            verticalArrangement = Arrangement.spacedBy(PostCardTokens.CardGap),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
