@@ -85,3 +85,59 @@ v1.9.0 发布后收到真实设备反馈，已修 4 项并全部推送：
 ### 环境备注
 - 本轮 App 被卸载过一次 → 偏好重置；**验证深色前先重新打开深色开关**
 - 系统权限弹窗（"Remember photo locations?"）会把 App 顶到后台；uiautomator 抓不到节点时先 BACK 再拉起
+
+## 2026-11-27 深夜 v1.9.1 已发布 + 真机验收
+
+**Release**: https://github.com/kingjoungyun/tiebaliquid/releases/tag/v1.9.1 （`a433334`，APK 40.5 MB）
+
+### 真机验收结果（用户设备 Android 15/16，非模拟器）
+| 项 | 结果 |
+| --- | --- |
+| 深色模式首页配图 | ✅ 清晰显示（此前全黑） |
+| 状态栏白条 / 分界线 | ✅ 消失 |
+| 大标题重影 | ✅ 消失 |
+| 视频帖封面 | ✅ 有封面 |
+
+**结论**：v1.9.0 → v1.9.1 的 6 类修复在真机全部生效。
+
+### v1.9.1 交付清单
+- 修复：深色配图全黑（Sketch transformation 静默失败）、深色顶部白底、卡片色相不统一、开关白矩形、大标题重影、状态栏白条、视频帖无封面、宽窗口崩溃
+- 工程化：insets 收口（`GlassPageInsets`）、13 处 insets 白名单、tools/ 与 docs/ 入库
+- 测试：标题唯一性断言、状态栏像素断言、深色白块断言、截图基线 + ROI diff（13 条冒烟）
+- 文档：`COMPONENT-CONTRACT.md`、`MIGRATION-CHECKLIST.md`、`VISUAL-BASELINE.md`、`INSETS-WHITELIST.md`
+
+### 下一步：v1.9.2（功能版）
+1. 统一应用内通知（§20）
+2. 收藏页「更新到第 N 楼」角标（§22.4）
+3. 空态设计（消息/历史/收藏）
+4. 深色材质配方细化（纯黑下玻璃可见度）
+5. 剩余菜单接 `AnchorMenu` 真形变
+6. （可选）`Dialogs` → `AppDialog`、剩余 7 个 `*UiStyle`
+
+### 待观察（用户使用后反馈）
+- 深色图片压暗仍为 60%（`0x99`），用户选择不改
+- 视频封面降级链未做日志级验证（视觉已确认）
+
+## 2026-11-29 20:35 v1.10.0 已发布
+
+**Release**: https://github.com/kingjoungyun/tiebaliquid/releases/tag/v1.10.0
+- tag `v1.10.0` @ `fa01b9e`，APK 40.5 MB，签名 `CN=Tiebaliquid`
+- 定位：**设计重构版**（非补丁）
+
+### 本批内容（a433334..fa01b9e，38 个提交）
+1. 弹窗玻璃化（60 处调用，API 不变）
+2. 三处资料卡统一（他人主页 / 我的页 / 吧头卡，复用 `UserProfileCard`）
+3. 吧页 v2 重构（顶栏 overlay / 大标题进卡 / 分区网格 Sheet / 置顶页 / 等级三态 / 底部搜索胶囊）
+4. **阅读白面**（帖子页 + 楼中楼 + 短列表铺满视口）
+5. 字体统一（M2 typography 13 档全部继承鸿蒙）
+6. 开关修复（页面级 host，去掉淡蓝圈/深色描边，动画正常）
+7. 关于页重绘（致谢卡片 + 版本行检查更新 + 长按隐藏实验开关）
+8. 楼中楼 IP 空值不再显示残缺「来自」（服务端不返回，P2-01）
+9. 列表卡片间距统一 `PostCardTokens.CardGap`（10dp，含用户帖子页/收藏页）
+
+### 验证
+- debug 全量 13 条冒烟绿
+- release 包 6 页面 × 浅/深自检通过，logcat 无 FATAL/ClassNotFound
+
+### 下一步（v1.10.x / v1.11.0）
+按 PLAN §27 Sprint B：统一通知（§20）、空态设计、深色材质配方、菜单形变；以及剩余 7 个 `*UiStyle`、`ThreadCardParts` 消化。
