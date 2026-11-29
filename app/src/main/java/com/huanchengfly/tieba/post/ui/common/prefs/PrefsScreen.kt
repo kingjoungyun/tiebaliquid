@@ -35,6 +35,7 @@ import com.huanchengfly.tieba.post.ui.common.theme.glass.rememberGlassTitleColla
 import com.huanchengfly.tieba.post.ui.common.theme.glass.GlassOverlayPage
 import com.huanchengfly.tieba.post.ui.common.theme.glass.LiquidGlassBackdropHost
 import com.huanchengfly.tieba.post.ui.common.theme.glass.LiquidGlassTheme
+import com.huanchengfly.tieba.post.ui.common.theme.glass.LocalGlassSamplingSafe
 import com.huanchengfly.tieba.post.ui.common.theme.glass.LocalLiquidGlassHosted
 import com.huanchengfly.tieba.post.ui.common.theme.glass.useOverlayTopBarHost
 import com.huanchengfly.tieba.post.ui.widgets.compose.Container
@@ -295,18 +296,36 @@ private fun GlassPrefsScaffold(
             { GlassSnackbarHost(hostState = state) }
         },
     ) { padding ->
-        LazyColumn(
-            state = listState,
+        // 整页**只开一个**「纯色采样」host，开关不再各自建 host。
+        //
+        // 旧做法是每个开关套一层 GlasmioBackdropHost(63×28 + 胶囊裁剪)：每帧对 63×28 区域
+        // 重采样一次，硬裁剪的边缘在深色下会露出一圈描边/淡蓝圈（用户视频抽帧里能看到圆点
+        // 几乎顶满、边缘发黑）。改成页面级单个 host 后：
+        //  - 采样一次纯色（fillsBoundsUniformly，Glasmio 给滚动内容里的控件留的路径）；
+        //  - `LocalLiquidGlassHosted = true`，`PrefsSwitch` 走「已在 host 内」分支，直接画
+        //    GlasmioSwitch（见 widgets/PrefsSwitch.kt），不再自己搭 host。
+        GlasmioBackdropHost(
+            sampledColor = AppTokens.groupedBackground,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = PrefsGlasmioDefaults.PageHorizontalPadding,
-                end = PrefsGlasmioDefaults.PageHorizontalPadding,
-                top = padding.calculateTopPadding(),
-                bottom = navigationBar + PrefsGlasmioDefaults.PageBottomPadding,
-            ),
-            verticalArrangement = Arrangement.spacedBy(PrefsGlasmioDefaults.GroupGap),
         ) {
-            listItems()
+            CompositionLocalProvider(
+                LocalLiquidGlassHosted provides true,
+                LocalGlassSamplingSafe provides true,
+            ) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = PrefsGlasmioDefaults.PageHorizontalPadding,
+                        end = PrefsGlasmioDefaults.PageHorizontalPadding,
+                        top = padding.calculateTopPadding(),
+                        bottom = navigationBar + PrefsGlasmioDefaults.PageBottomPadding,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(PrefsGlasmioDefaults.GroupGap),
+                ) {
+                    listItems()
+                }
+            }
         }
     }
 }

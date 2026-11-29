@@ -21,15 +21,21 @@ import androidx.compose.ui.draw.clip
  * 设置页的开关（Glasmio 优先）。
  *
  * 为什么不能直接 `GlasmioSwitch(...)`：它默认从 `LocalGlassBackdrop` 取采样源，而这个
- * CompositionLocal 的默认实现是 `error(...)`（没有 host 直接抛异常）。设置页是独立目的地，
- * 不在 `MainPage` 的玻璃 host 里，所以这里给它就地搭一个**只采样单一底色**的 host：
- * Glasmio 的文档里这条路径就是给「滚动内容里的控件」用的（`fillsBoundsUniformly`，
- * 移动时能复用已渲染结果，不会每帧重录）。
+ * CompositionLocal 的默认实现是 `error(...)`（没有 host 直接抛异常）。
+ *
+ * **页面级 host（v1.9.2 起）**：`PrefsScreen` 在设置页内容外只包了**一个**
+ * `GlasmioBackdropHost(sampledColor = groupedBackground)` 并把 [LocalLiquidGlassHosted]
+ * 置真。因此在设置页里本组件走 `LocalLiquidGlassHosted == true` 分支，**不再自建 host**：
+ * 旧做法每个开关都套一层 63×28 + 胶囊裁剪的 host，每帧重采样 + 硬裁剪边缘会在深色下露出一圈
+ * 描边/淡蓝圈（用户视频抽帧可见）。
+ *
+ * 独立使用（不在 host 内，例如预览/其它页面零散调用）时才自建兜底 host：只采样单一底色，
+ * Glasmio 的文档里这条路径就是给「滚动内容里的控件」用的（`fillsBoundsUniformly`）。
  *
  * 玻璃只用于这个控件本身（iOS 26/27 的开关就是玻璃），卡片与列表仍然是纯色。
  *
- * 尺寸 63x28dp 是 Glasmio 0.1.3 里 `GlasmioSwitch` 的固定尺寸；host 必须与它同尺寸，
- * 否则「只采样底色」的那层会按 Row 剩余宽度铺开。
+ * 兜底 host 的尺寸 63x28dp 是 Glasmio 0.1.3 里 `GlasmioSwitch` 的固定尺寸；host 必须与它
+ * 同尺寸，否则「只采样底色」的那层会按 Row 剩余宽度铺开。
  */
 @OptIn(ExperimentalMaterialApi::class)
 @Composable
