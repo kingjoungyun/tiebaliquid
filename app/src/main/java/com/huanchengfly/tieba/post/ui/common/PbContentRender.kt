@@ -96,6 +96,9 @@ data class TextContentRender(
 
     @Composable
     override fun Render() {
+        // §31 阅读面：帖子页 / 楼中楼通过 LocalReadingTextStyle 指定 16sp/25sp；
+        // 其它页面（首页 / 吧页卡片）保持 v1.10.0 的 15sp + body1 字族，不受影响。
+        val readingStyle = LocalReadingTextStyle.current
         // 富文本正文：字号 / 行高仍用 M2 的 body1（15sp + 它的行高），**字体族改用鸿蒙**。
         //
         // 为什么不能直接读 LocalTextStyle：楼层/正文外面套着
@@ -111,9 +114,12 @@ data class TextContentRender(
         }
         PbContentText(
             text = text,
-            fontSize = 15.sp,
-            style = bodyStyle.copy(fontFamily = family),
-            lineSpacing = 0.8.sp
+            fontSize = readingStyle?.fontSize ?: 15.sp,
+            style = (readingStyle ?: bodyStyle).copy(fontFamily = family),
+            // 阅读面显式把 25sp 行高传进去：EmoticonText 用它算行高（不传会被字体自然行高覆盖）
+            lineHeight = readingStyle?.lineHeight ?: TextUnit.Unspecified,
+            // 阅读面按 style 的 lineHeight 精确排版（25sp）；旧页面保留 0.8sp 的视觉行距
+            lineSpacing = if (readingStyle == null) 0.8.sp else 0.sp,
         )
     }
 

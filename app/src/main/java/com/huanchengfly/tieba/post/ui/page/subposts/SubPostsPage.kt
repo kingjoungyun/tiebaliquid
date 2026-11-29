@@ -66,6 +66,7 @@ import com.huanchengfly.tieba.post.arch.collectPartialAsState
 import com.huanchengfly.tieba.post.arch.onEvent
 import com.huanchengfly.tieba.post.arch.pageViewModel
 import com.huanchengfly.tieba.post.arch.wrapImmutable
+import com.huanchengfly.tieba.post.ui.common.LocalReadingTextStyle
 import com.huanchengfly.tieba.post.ui.common.LocalThreadImageRadius
 import com.huanchengfly.tieba.post.ui.common.PicContentRender
 import com.huanchengfly.tieba.post.ui.common.theme.compose.threadBottomBar
@@ -419,6 +420,13 @@ internal fun SubPostsContent(
             lazyListState = lazyListState,
             isEmpty = post == null && subPosts.isEmpty(),
         ) {
+            // §31 阅读面：正文 16sp / 行高 25sp
+            CompositionLocalProvider(
+                LocalReadingTextStyle provides MaterialTheme.typography.body1.copy(
+                    fontSize = 16.sp,
+                    lineHeight = 25.sp,
+                )
+            ) {
             MyLazyColumn(
                 state = lazyListState,
                 contentPadding = PaddingValues(
@@ -566,11 +574,12 @@ internal fun SubPostsContent(
                 }
                 if (subPosts.isNotEmpty()) {
                     item(key = "ReadingSurfaceFooter") {
-                        ReadingSurface(first = false, showDivider = false) {
+                        ReadingSurface(first = false) {
                             Spacer(modifier = Modifier.height(surfaceFooterHeight))
                         }
                     }
                 }
+            }
             }
         }
     
@@ -720,12 +729,12 @@ private fun SubPostItem(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
                 ) {
                     if (author != null) {
                         Avatar(
                             data = StringUtil.getAvatarUrl(author.get { portrait }),
-                            size = 36.dp,
+                            size = 40.dp,
                             contentDescription = null,
                             modifier = Modifier.debounceClickable(
                                 onClick = { onUserClick(author.get()) }
@@ -742,7 +751,7 @@ private fun SubPostItem(
                             ) {
                                 ProvideTextStyle(
                                     MaterialTheme.typography.body1.copy(
-                                        fontSize = 15.sp,
+                                        fontSize = 16.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = colors.content,
                                     )
@@ -764,7 +773,7 @@ private fun SubPostItem(
                                         floor = subPost.get { floor },
                                         ipAddress = author.get { ip_address },
                                     ),
-                                    fontSize = 13.sp,
+                                    fontSize = 12.sp,
                                     color = colors.secondaryContent,
                                 )
                             }
@@ -774,8 +783,8 @@ private fun SubPostItem(
                         CompositionLocalProvider(LocalThreadImageRadius provides 12.dp) {
                             ProvideTextStyle(
                                 MaterialTheme.typography.body1.copy(
-                                    fontSize = 15.sp,
-                                    lineHeight = 22.sp,
+                                    fontSize = 16.sp,
+                                    lineHeight = 25.sp,
                                     color = colors.content,
                                 )
                             ) {

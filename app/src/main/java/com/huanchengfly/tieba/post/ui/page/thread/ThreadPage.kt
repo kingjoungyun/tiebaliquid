@@ -133,6 +133,7 @@ import com.huanchengfly.tieba.post.models.ThreadHistoryInfoBean
 import com.huanchengfly.tieba.post.models.database.History
 import com.huanchengfly.tieba.post.toJson
 import com.huanchengfly.tieba.post.toastShort
+import com.huanchengfly.tieba.post.ui.common.LocalReadingTextStyle
 import com.huanchengfly.tieba.post.ui.common.PbContentRender
 import com.huanchengfly.tieba.post.ui.common.PicContentRender
 import com.huanchengfly.tieba.post.ui.common.PbContentText
@@ -1430,7 +1431,7 @@ fun ThreadPage(
             if (!desc) {
                 item("LatestPostsTip") {
                     Container {
-                        ReadingSurface(first = tipFirst, showDivider = !tipFirst) {
+                        ReadingSurface(first = tipFirst) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1471,7 +1472,7 @@ fun ThreadPage(
             if (desc) {
                 item("LatestPostsTip") {
                     Container {
-                        ReadingSurface(first = false, showDivider = false) {
+                        ReadingSurface(first = false) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1731,6 +1732,13 @@ fun ThreadPage(
                         isEmpty = data.isEmpty(),
                         preloadCount = loadMorePreloadCount,
                     ) {
+                        // §31 阅读面：正文 16sp / 行高 25sp（只影响帖子页正文，首页/吧页不变）
+                        CompositionLocalProvider(
+                            LocalReadingTextStyle provides MaterialTheme.typography.body1.copy(
+                                fontSize = 16.sp,
+                                lineHeight = 25.sp,
+                            )
+                        ) {
                         MyLazyColumn(
                             state = lazyListState,
                             modifier = Modifier.fillMaxWidth(),
@@ -1936,11 +1944,12 @@ fun ThreadPage(
                             }
                             if (hasFloorData || hasLatestFloor) {
                                 item(key = "FloorSurfaceFooter") {
-                                    ReadingSurface(first = false, showDivider = false) {
+                                    ReadingSurface(first = false) {
                                         Spacer(modifier = Modifier.height(surfaceFooterHeight))
                                     }
                                 }
                             }
+                        }
                         }
                     }
 
@@ -2019,14 +2028,14 @@ private fun GlasmioMainPostCard(
                 ) {
                     Avatar(
                         data = StringUtil.getAvatarUrl(author.portrait),
-                        size = 40.dp,
+                        size = 44.dp,
                         contentDescription = stringResource(id = R.string.user_portrait),
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         ProvideTextStyle(
                             MaterialTheme.typography.body1.copy(
-                                fontSize = 15.sp,
+                                fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.content,
                             )
@@ -2044,12 +2053,12 @@ private fun GlasmioMainPostCard(
                         }
                         Text(
                             text = getDescText(post.time.toLong(), 0, author.ip_address),
-                            fontSize = 13.sp,
+                            fontSize = 12.sp,
                             color = colors.secondaryContent,
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
             }
 
             if (showTitle) {
@@ -2081,8 +2090,8 @@ private fun GlasmioMainPostCard(
             CompositionLocalProvider(LocalThreadImageRadius provides 12.dp) {
                 ProvideTextStyle(
                     MaterialTheme.typography.body1.copy(
-                        fontSize = 15.sp,
-                        lineHeight = 22.sp,
+                        fontSize = 16.sp,
+                        lineHeight = 25.sp,
                         color = colors.content,
                     )
                 ) {
@@ -2115,11 +2124,11 @@ private fun GlasmioFloorRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 16.dp),
     ) {
         Avatar(
             data = StringUtil.getAvatarUrl(author.portrait),
-            size = 36.dp,
+            size = 44.dp,
             contentDescription = stringResource(id = R.string.user_portrait),
             modifier = Modifier.debounceClickable(onClick = { onUserClick(author) }),
         )
@@ -2133,7 +2142,7 @@ private fun GlasmioFloorRow(
                 ) {
                     ProvideTextStyle(
                         MaterialTheme.typography.body1.copy(
-                            fontSize = 15.sp,
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = colors.content,
                         )
@@ -2151,7 +2160,7 @@ private fun GlasmioFloorRow(
                     }
                     Text(
                         text = getDescText(post.time.toLong(), post.floor, author.ip_address),
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         color = colors.secondaryContent,
                     )
                 }
@@ -2161,8 +2170,8 @@ private fun GlasmioFloorRow(
             CompositionLocalProvider(LocalThreadImageRadius provides 12.dp) {
                 ProvideTextStyle(
                     MaterialTheme.typography.body1.copy(
-                        fontSize = 15.sp,
-                        lineHeight = 22.sp,
+                        fontSize = 16.sp,
+                        lineHeight = 25.sp,
                         color = colors.content,
                     )
                 ) {

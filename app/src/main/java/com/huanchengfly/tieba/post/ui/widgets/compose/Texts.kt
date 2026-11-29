@@ -151,8 +151,15 @@ fun EmoticonText(
         )
     )
     val sizePx = calcLineHeightPx(mergedStyle)
-    val spacingLineHeight =
-        remember(sizePx) { (sizePx + lineSpacing.value.spToPxFloat()).pxToSpFloat().sp }
+    // 调用方显式给了 lineHeight 就用它（阅读面 25sp）；否则沿用「字体行高 + lineSpacing」的旧算法。
+    // calcLineHeightPx 量的是字体自然行高，会把指定的 lineHeight 吃掉，所以这里必须优先用参数。
+    val spacingLineHeight = if (lineHeight != TextUnit.Unspecified) {
+        lineHeight
+    } else {
+        remember(sizePx, lineSpacing) {
+            (sizePx + lineSpacing.value.spToPxFloat()).pxToSpFloat().sp
+        }
+    }
     val emoticonInlineContent =
         remember(sizePx) { EmoticonManager.getEmoticonInlineContent(sizePx * emoticonSize) }
     IconText(
