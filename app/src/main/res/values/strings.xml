@@ -117,6 +117,11 @@
     <string name="toast_like_success">关注成功，你是第 %s 个关注本吧的</string>
     <string name="tab_forum_latest">最新</string>
     <string name="tab_forum_good">精华</string>
+    <!-- v1.9.3 §29.6：分区 chips 的「其他分区」入口 + 底部网格 Sheet 标题 -->
+    <string name="tab_forum_other_partitions">其他分区</string>
+    <!-- 吧头卡等级行三态（§29.2）：已关注那条用 tip_forum_header_liked（LV%1$s %2$s） -->
+    <string name="forum_level_not_followed">LV0 未关注</string>
+    <string name="forum_level_login_to_view">LV0 登录后查看</string>
     <string name="tip_good">精</string>
     <string name="button_no">否</string>
     <string name="button_yes">是</string>

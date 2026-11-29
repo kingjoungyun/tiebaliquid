@@ -1,6 +1,10 @@
 package com.huanchengfly.tieba.post.ui.page.forum
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,18 +13,24 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
 import androidx.compose.material.LocalContentColor
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
@@ -32,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -46,10 +57,14 @@ import androidx.compose.ui.unit.sp
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.api.models.protos.frsPage.ForumInfo
 import com.huanchengfly.tieba.post.arch.ImmutableHolder
+import com.huanchengfly.tieba.post.ui.common.components.glass.GlassDialogCard
+import com.huanchengfly.tieba.post.ui.common.components.glass.ProfileAction
+import com.huanchengfly.tieba.post.ui.common.components.glass.ProfileActionPill
 import com.huanchengfly.tieba.post.ui.common.icons.PhosphorIcons
 import com.huanchengfly.tieba.post.ui.common.theme.glass.AppTokens
 import com.huanchengfly.tieba.post.ui.widgets.compose.AnchorMenu
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
+import com.huanchengfly.tieba.post.ui.widgets.compose.DialogState
 import com.huanchengfly.tieba.post.ui.widgets.compose.MenuScope
 import com.huanchengfly.tieba.post.ui.widgets.compose.ProvideContentColor
 import com.huanchengfly.tieba.post.ui.widgets.compose.debounceClickable
@@ -164,8 +179,7 @@ fun ForumTopBarMenu(
 fun GlasmioForumHeaderCard(
     forumInfoImmutableHolder: ImmutableHolder<ForumInfo>,
     onOpenForumInfo: () -> Unit,
-    onBtnClick: () -> Unit,
-    showAction: Boolean,
+    isLoggedIn: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = GlasmioTheme.colors
@@ -208,21 +222,9 @@ fun GlasmioForumHeaderCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                if (showAction) {
-                    Spacer(modifier = Modifier.width(10.dp))
-                    ForumActionPill(
-                        text = forumActionLabel(forum),
-                        enabled = (forum.is_like != 1) ||
-                            (forum.sign_in_info?.user_info?.is_sign_in != 1),
-                        onClick = onBtnClick,
-                    )
-                }
             }
-            // 三态等级行（已关注 / 已登录未关注 / 未登录）在阶段 3 收口；这里先保留「已关注」那一种。
-            if (forum.is_like == 1) {
-                Spacer(modifier = Modifier.height(10.dp))
-                ForumLevelProgress(forum = forum)
-            }
+            Spacer(modifier = Modifier.height(10.dp))
+            ForumLevelLine(forum = forum, isLoggedIn = isLoggedIn)
         }
     }
 }
@@ -247,13 +249,30 @@ private fun forumStatsText(
     }
 }
 
-/** 已关注时的一行：4dp 经验进度条 + 「Lv.8 · 某某」小字。 */
+/**
+ * 吧头卡的等级行（§29.2 三态）：
+ * - 已关注且有等级：蓝色进度条（`cur_score / levelup_score`）+ `LV8 ModelV1`；
+ * - 已登录未关注：灰色空条 + `LV0 未关注`；
+ * - 未登录：灰色空条 + `LV0 登录后查看`。
+ *
+ * 三态结构完全一致（4dp 条 + 5dp 间距 + 一行 caption2），所以切换状态时高度不跳变。
+ * 判定按规格：`user_level > 0` 且 `level_name` 非空 → 已关注。
+ */
 @Composable
-private fun ForumLevelProgress(forum: ForumInfo) {
+private fun ForumLevelLine(forum: ForumInfo, isLoggedIn: Boolean) {
     val colors = GlasmioTheme.colors
-    val fraction = (
-        forum.cur_score.toFloat() / max(1f, forum.levelup_score.toFloat())
-        ).coerceIn(0f, 1f)
+    val hasLevel = forum.user_level > 0 && forum.level_name.isNotBlank()
+    val fraction = if (hasLevel) {
+        (forum.cur_score.toFloat() / max(1f, forum.levelup_score.toFloat())).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val trackColor = if (hasLevel) {
+        colors.accent.copy(alpha = 0.22f)
+    } else {
+        // 灰色空条：比正文弱一档，但两种背景（浅 #F2F2F7 / 深 #1C1C1E 卡）上都看得出是「轨道」
+        colors.secondaryContent.copy(alpha = 0.20f)
+    }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Box(
@@ -261,23 +280,30 @@ private fun ForumLevelProgress(forum: ForumInfo) {
                 .fillMaxWidth()
                 .height(4.dp)
                 .clip(RoundedCornerShape(100))
-                .background(colors.accent.copy(alpha = 0.22f)),
+                .background(trackColor),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(fraction)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(100))
-                    .background(colors.accent),
-            )
+            if (hasLevel) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(100))
+                        .background(colors.accent),
+                )
+            }
         }
         Spacer(modifier = Modifier.height(5.dp))
         Text(
-            text = stringResource(
-                id = R.string.tip_forum_header_liked,
-                forum.user_level.toString(),
-                forum.level_name,
-            ),
+            text = when {
+                hasLevel -> stringResource(
+                    id = R.string.tip_forum_header_liked,
+                    forum.user_level.toString(),
+                    forum.level_name,
+                )
+
+                isLoggedIn -> stringResource(id = R.string.forum_level_not_followed)
+                else -> stringResource(id = R.string.forum_level_login_to_view)
+            },
             style = IosTypography.caption2,
             color = colors.secondaryContent,
             maxLines = 1,
@@ -286,41 +312,231 @@ private fun ForumLevelProgress(forum: ForumInfo) {
     }
 }
 
-/** 关注 / 已签到 / 签到 三种文案（沿用旧版逻辑，只是换成 iOS 小胶囊）。 */
+/**
+ * 吧头卡下方的分区行（§29.6）：
+ *
+ * ```
+ * 〔最新〕〔其他分区 ▾〕〔置顶〕                〔+ 关注〕
+ * ```
+ *
+ * - 高频 chip 只留「最新」；选中态用 accent（浅色 12% / 深色 28% 底 + accent 字）；
+ * - 选了其他分区时，「其他分区」chip 显示**当前分区名**并进入选中态，否则显示「其他分区」；
+ * - 置顶 → 置顶页（由调用方导航）；右侧动作胶囊（关注 / 签到 / 已签到）也由调用方传入；
+ * - chips 放在 `weight(1f)` 的横向滚动容器里，分区再多也不会把右侧胶囊挤换行。
+ */
 @Composable
-private fun forumActionLabel(forum: ForumInfo): String {
-    return when {
-        forum.is_like != 1 -> stringResource(R.string.button_follow)
-        forum.sign_in_info?.user_info?.is_sign_in == 1 -> stringResource(
-            R.string.button_signed_in,
-            forum.sign_in_info.user_info.cont_sign_num,
-        )
-
-        else -> stringResource(R.string.button_sign_in)
+fun ForumPartitionRow(
+    latestLabel: String,
+    partitionLabel: String,
+    selectedPage: Int,
+    action: (@Composable () -> Unit)?,
+    onSelectLatest: () -> Unit,
+    onOpenPartitions: () -> Unit,
+    onOpenPinned: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ForumFilterChip(
+                text = latestLabel,
+                selected = selectedPage == 0,
+                onClick = onSelectLatest,
+            )
+            ForumFilterChip(
+                text = partitionLabel,
+                selected = selectedPage >= 1,
+                onClick = onOpenPartitions,
+                trailingIcon = Icons.Rounded.ArrowDropDown,
+            )
+            ForumFilterChip(
+                text = stringResource(id = R.string.title_top_forum),
+                selected = false,
+                onClick = onOpenPinned,
+            )
+        }
+        if (action != null) {
+            Spacer(modifier = Modifier.width(8.dp))
+            action()
+        }
     }
 }
 
+/** 分区 chip 高度：与右侧动作胶囊（32dp）对齐。 */
+private val ForumPartitionChipHeight = 32.dp
+
 @Composable
-private fun ForumActionPill(
+private fun ForumFilterChip(
     text: String,
-    enabled: Boolean,
+    selected: Boolean,
     onClick: () -> Unit,
+    trailingIcon: ImageVector? = null,
 ) {
-    val colors = GlasmioTheme.colors
-    Box(
+    val shape = RoundedCornerShape(50)
+    val background = if (selected) {
+        AppTokens.primary.copy(alpha = if (AppTokens.isNightMode) 0.28f else 0.12f)
+    } else {
+        AppTokens.chip
+    }
+    val contentColor = if (selected) AppTokens.primary else AppTokens.textSecondary
+
+    Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(100))
-            .background(if (enabled) colors.accent else colors.accent.copy(alpha = 0.35f))
-            .debounceClickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp),
-        contentAlignment = Alignment.Center,
+            .height(ForumPartitionChipHeight)
+            .clip(shape)
+            .background(background)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(
             text = text,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = AppTokens.onAccent,
+            fontSize = 15.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = contentColor,
             maxLines = 1,
+        )
+        if (trailingIcon != null) {
+            Icon(
+                imageVector = trailingIcon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+/** 网格 Sheet 一屏最多几行（2 列 × 6 行 = 12 项）；再多就在 Sheet 内部滚动。 */
+private val ForumPartitionGridMaxHeight = 304.dp
+
+/**
+ * 「其他分区」底部玻璃 Sheet：2 列网格。
+ *
+ * - 内容 = 精华 + 所有通用分区（`generalTabs`）；page index 与 pager 一致（精华 = 1）；
+ * - 最多 12 项一屏，超过则在 Sheet 内部滚动；
+ * - 选中项：accent 文字 + 勾 + accent 淡底；点任意项回调 page index（调用方负责翻页并关闭）。
+ */
+@Composable
+fun ForumPartitionSheet(
+    dialogState: DialogState,
+    goodLabel: String,
+    generalTabNames: List<String>,
+    selectedPage: Int,
+    onSelect: (pageIndex: Int) -> Unit,
+) {
+    val partitionLabels = remember(goodLabel, generalTabNames) {
+        buildList {
+            add(goodLabel)
+            addAll(generalTabNames)
+        }
+    }
+    GlassDialogCard(dialogState = dialogState) {
+        Text(
+            text = stringResource(id = R.string.tab_forum_other_partitions),
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = AppTokens.text,
+        )
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = ForumPartitionGridMaxHeight),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            itemsIndexed(items = partitionLabels) { index, label ->
+                val pageIndex = index + 1
+                val selected = selectedPage == pageIndex
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (selected) {
+                                AppTokens.primary.copy(
+                                    alpha = if (AppTokens.isNightMode) 0.28f else 0.12f
+                                )
+                            } else {
+                                AppTokens.chip
+                            }
+                        )
+                        .clickable { onSelect(pageIndex) }
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = 15.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (selected) AppTokens.primary else AppTokens.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (selected) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = AppTokens.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 分区行右侧的动作胶囊（与资料页同款：32dp / 16dp 圆角 / 14dp 内边距 / 15sp Medium）。
+ *
+ * 吧页没有「编辑资料」这个第三态：这里按原有吧头按钮的语义给三态 ——
+ * 未关注「关注」（填充）、已关注未签到「签到」（填充）、已签到「已签 N 天」（描边 + 禁用）。
+ */
+@Composable
+fun ForumActionPill(
+    forum: ForumInfo,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    when {
+        forum.is_like != 1 -> ProfileActionPill(
+            action = ProfileAction.Follow,
+            onClick = onClick,
+            modifier = modifier,
+            label = stringResource(R.string.button_follow),
+        )
+
+        forum.sign_in_info?.user_info?.is_sign_in == 1 -> ProfileActionPill(
+            action = ProfileAction.Following,
+            onClick = {},
+            modifier = modifier,
+            label = stringResource(
+                R.string.button_signed_in,
+                forum.sign_in_info.user_info.cont_sign_num,
+            ),
+            enabled = false,
+        )
+
+        else -> ProfileActionPill(
+            action = ProfileAction.Follow,
+            onClick = onClick,
+            modifier = modifier,
+            label = stringResource(R.string.button_sign_in),
         )
     }
 }

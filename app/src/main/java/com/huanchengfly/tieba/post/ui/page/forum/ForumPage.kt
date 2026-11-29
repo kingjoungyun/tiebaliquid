@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -39,20 +38,16 @@ import androidx.compose.material.IconButton
 import androidx.compose.material.LinearProgressIndicator
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.SnackbarHostState
-import androidx.compose.material.Tab
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -101,10 +96,10 @@ import com.huanchengfly.tieba.post.getInt
 import com.huanchengfly.tieba.post.models.ForumHistoryExtra
 import com.huanchengfly.tieba.post.models.database.History
 import com.huanchengfly.tieba.post.toastShort
-import io.github.neoruaa.glasmio.core.GlasmioTheme
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumDetailPageDestination
+import com.huanchengfly.tieba.post.ui.page.destinations.ForumPinnedPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumSearchPostPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.HotTopicListPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ReplyPageDestination
@@ -116,7 +111,6 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
 import com.huanchengfly.tieba.post.ui.widgets.compose.AvatarPlaceholder
 import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.Button
-import com.huanchengfly.tieba.post.ui.widgets.compose.ClickMenu
 import com.huanchengfly.tieba.post.ui.widgets.compose.ConfirmDialog
 import com.huanchengfly.tieba.post.ui.page.main.home.PostCardPlaceholder
 import com.huanchengfly.tieba.post.ui.widgets.compose.LazyLoad
@@ -125,12 +119,9 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.MenuScope
 import com.huanchengfly.tieba.post.ui.common.theme.glass.GlassPage
 import com.huanchengfly.tieba.post.ui.common.components.glass.GlassSnackbarHost
 import com.huanchengfly.tieba.post.ui.widgets.compose.PullToRefreshLayout
-import androidx.compose.material.ScrollableTabRow
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.ui.widgets.compose.debounceClickable
-import com.huanchengfly.tieba.post.ui.widgets.compose.picker.ListSinglePicker
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
-import com.huanchengfly.tieba.post.ui.widgets.compose.rememberMenuState
 import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
 import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
 import com.huanchengfly.tieba.post.utils.HistoryUtil
@@ -142,18 +133,12 @@ import com.ramcosta.composedestinations.annotation.DeepLink
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlinx.collections.immutable.persistentListOf
-import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlin.math.max
 import kotlin.math.min
 import com.huanchengfly.tieba.post.ui.common.theme.glass.AppTokens
-import com.huanchengfly.tieba.post.ui.common.components.glass.GlassComponent
-import com.huanchengfly.tieba.post.ui.common.components.glass.GlassScrollableTabRow
-import com.huanchengfly.tieba.post.ui.common.components.glass.GlassTabLabel
-import com.huanchengfly.tieba.post.ui.common.components.glass.GlassTabMenu
-import com.huanchengfly.tieba.post.ui.common.components.glass.useGlassComponent
 
 
 private val LoadDistance = 70.dp
@@ -512,6 +497,7 @@ fun ForumPage(
     var isCardScrolledOut by remember { mutableStateOf(false) }
 
     val unlikeDialogState = rememberDialogState()
+    val partitionSheetState = rememberDialogState()
 
     LaunchedEffect(forumInfo) {
         if (forumInfo != null && !context.appPreferences.incognitoMode) {
@@ -846,30 +832,7 @@ fun ForumPage(
                                                         forumId = holder.get { this.id })
                                                 )
                                             },
-                                            onBtnClick = {
-                                                val (forum) = holder
-                                                when {
-                                                    forum.is_like != 1 -> viewModel.send(
-                                                        ForumUiIntent.Like(
-                                                            forum.id,
-                                                            forum.name,
-                                                            tbs ?: account!!.tbs
-                                                        )
-                                                    )
-
-                                                    forum.sign_in_info?.user_info?.is_sign_in != 1 -> {
-                                                        viewModel.send(
-                                                            ForumUiIntent.SignIn(
-                                                                forum.id,
-                                                                forum.name,
-                                                                tbs ?: account!!.tbs
-                                                            )
-                                                        )
-                                                    }
-                                                }
-                                            },
-                                            showAction = account != null &&
-                                                !context.appPreferences.safeMode,
+                                            isLoggedIn = account != null,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(start = 16.dp, end = 16.dp, top = 8.dp)
@@ -882,187 +845,79 @@ fun ForumPage(
                                         )
                                     }
 
-                                // T3：吧内分类 tab —— Glass 分段控件优先，回滚走下面 M2 官方 ScrollableTabRow
-                                val forumTabLabels = buildList {
-                                    add(stringResource(id = R.string.tab_forum_latest))
-                                    add(stringResource(id = R.string.tab_forum_good))
-                                    generalTabs.forEach { add(it.tabName) }
+                                // §29.6 分区行：〔最新〕〔其他分区 ▾〕〔置顶〕 + 右侧关注/签到胶囊。
+                                // 「精华」从 chips 移除，保留在下方「其他分区」网格里。
+                                val forumLatestLabel =
+                                    stringResource(id = R.string.tab_forum_latest)
+                                val forumGoodLabel =
+                                    stringResource(id = R.string.tab_forum_good)
+                                val forumOtherPartitionsLabel =
+                                    stringResource(id = R.string.tab_forum_other_partitions)
+                                val currentPartitionLabel = when {
+                                    currentPage == 1 -> forumGoodLabel
+                                    currentPage >= 2 -> generalTabs.getOrNull(currentPage - 2)?.tabName
+                                        ?: forumOtherPartitionsLabel
+                                    else -> forumOtherPartitionsLabel
                                 }
-                                val tabTextStyle = MaterialTheme.typography.body1.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 15.sp,
-                                    letterSpacing = 0.sp
-                                )
-                                val tabSelectedColor = GlasmioTheme.colors.content
-                                val tabUnselectedColor = GlasmioTheme.colors.secondaryContent
-                                // tab 0 的排序（回复时间 / 发帖时间）与各分类 tab 的排序下标
-                                var currentSortType by remember {
-                                    mutableIntStateOf(getSortType(context, forumName))
-                                }
-                                val generalTabSortIndexes = remember {
-                                    mutableStateMapOf<Int, Int>()
-                                }
+                                val forumActionPill: (@Composable () -> Unit)? =
+                                    if (account != null && !context.appPreferences.safeMode) {
+                                        {
+                                            forumInfo?.let { holder ->
+                                                ForumActionPill(
+                                                    forum = holder.get(),
+                                                    onClick = {
+                                                        val (forum) = holder
+                                                        when {
+                                                            forum.is_like != 1 -> viewModel.send(
+                                                                ForumUiIntent.Like(
+                                                                    forum.id,
+                                                                    forum.name,
+                                                                    tbs ?: account!!.tbs
+                                                                )
+                                                            )
 
-                                if (useGlassComponent(GlassComponent.TabRow)) {
-                                    GlassScrollableTabRow(
-                                        selectedTabIndex = currentPage,
-                                        onTabSelected = { index ->
-                                            coroutineScope.launch {
-                                                pagerState.animateScrollToPage(index)
-                                            }
-                                        },
-                                        tabCount = forumTabLabels.size,
-                                        modifier = Modifier
-                                            .wrapContentWidth(align = Alignment.Start)
-                                            .align(Alignment.Start)
-                                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                                        tabMenu = GlassTabMenu(
-                                            hasMenu = { index ->
-                                                index == 0 || (
-                                                    index >= 2 &&
-                                                        generalTabs.getOrNull(index - 2)
-                                                            ?.sort_menu?.isNotEmpty() == true
-                                                    )
-                                            },
-                                        ) { index ->
-                                            when {
-                                                index == 0 -> ListSinglePicker(
-                                                    itemTitles = persistentListOf(
-                                                        stringResource(id = R.string.title_sort_by_reply),
-                                                        stringResource(id = R.string.title_sort_by_send)
-                                                    ),
-                                                    itemValues = persistentListOf(0, 1),
-                                                    selectedPosition = currentSortType,
-                                                    onItemSelected = { _, _, value, changed ->
-                                                        if (changed) {
-                                                            currentSortType = value
-                                                            coroutineScope.launch {
-                                                                setSortType(context, forumName, value)
-                                                                emitGlobalEvent(
-                                                                    ForumThreadListUiEvent.Refresh(
-                                                                        currentPage == 1,
-                                                                        value
+                                                            forum.sign_in_info?.user_info?.is_sign_in != 1 -> {
+                                                                viewModel.send(
+                                                                    ForumUiIntent.SignIn(
+                                                                        forum.id,
+                                                                        forum.name,
+                                                                        tbs ?: account!!.tbs
                                                                     )
                                                                 )
                                                             }
                                                         }
-                                                        dismiss()
-                                                    }
+                                                    },
                                                 )
-
-                                                else -> {
-                                                    val tab = generalTabs[index - 2]
-                                                    val currentSortIndex =
-                                                        generalTabSortIndexes[tab.tabId] ?: 0
-                                                    ListSinglePicker(
-                                                        itemTitles = tab.sort_menu.map { it.text }
-                                                            .toImmutableList(),
-                                                        itemValues = tab.sort_menu.map { it.source_id }
-                                                            .toImmutableList(),
-                                                        selectedPosition = currentSortIndex,
-                                                        onItemSelected = { position, _, value, changed ->
-                                                            if (changed) {
-                                                                generalTabSortIndexes[tab.tabId] =
-                                                                    position
-                                                                coroutineScope.launch {
-                                                                    emitGlobalEvent(
-                                                                        GeneralTabListUiEvent.Refresh(
-                                                                            sortType = value
-                                                                        )
-                                                                    )
-                                                                }
-                                                            }
-                                                            dismiss()
-                                                        }
-                                                    )
-                                                }
                                             }
-                                        },
-                                    ) { index, selected ->
-                                        GlassTabLabel(
-                                            text = forumTabLabels[index],
-                                            selected = selected
-                                        )
+                                        }
+                                    } else {
+                                        null
                                     }
-                                } else {
-                                    ScrollableTabRow(
-                                        selectedTabIndex = currentPage,
-                                        divider = {},
-                                        backgroundColor = Color.Transparent,
-                                        contentColor = tabSelectedColor,
-                                        edgePadding = 12.dp,
-                                        modifier = Modifier
-                                            .wrapContentWidth(align = Alignment.Start)
-                                            .align(Alignment.Start)
-                                    ) {
-                                        Tab(
-                                            selected = currentPage == 0,
-                                            onClick = {
-                                                coroutineScope.launch {
-                                                    pagerState.animateScrollToPage(0)
-                                                }
-                                            },
-                                            selectedContentColor = tabSelectedColor,
-                                            unselectedContentColor = tabUnselectedColor
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier
-                                                    .height(48.dp)
-                                                    .padding(horizontal = 16.dp)
-                                            ) {
-                                                Text(
-                                                    text = stringResource(id = R.string.tab_forum_latest),
-                                                    style = tabTextStyle
+                                ForumPartitionRow(
+                                    latestLabel = forumLatestLabel,
+                                    partitionLabel = currentPartitionLabel,
+                                    selectedPage = currentPage,
+                                    action = forumActionPill,
+                                    onSelectLatest = {
+                                        coroutineScope.launch {
+                                            pagerState.animateScrollToPage(0)
+                                        }
+                                    },
+                                    onOpenPartitions = {
+                                        partitionSheetState.show()
+                                    },
+                                    onOpenPinned = {
+                                        val forumId = forumInfo?.get { id }
+                                        if (forumId != null) {
+                                            navigator.navigate(
+                                                ForumPinnedPageDestination(
+                                                    forumId = forumId,
+                                                    forumName = forumName,
                                                 )
-                                            }
+                                            )
                                         }
-                                        Tab(
-                                            selected = currentPage == 1,
-                                            onClick = {
-                                                coroutineScope.launch {
-                                                    pagerState.animateScrollToPage(1)
-                                                }
-                                            },
-                                            selectedContentColor = tabSelectedColor,
-                                            unselectedContentColor = tabUnselectedColor
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier
-                                                    .height(48.dp)
-                                                    .padding(horizontal = 16.dp)
-                                            ) {
-                                                Text(
-                                                    text = stringResource(id = R.string.tab_forum_good),
-                                                    style = tabTextStyle
-                                                )
-                                            }
-                                        }
-                                        generalTabs.forEach { tab ->
-                                            val tabIndex = 2 + generalTabs.indexOf(tab)
-                                            Tab(
-                                                selected = currentPage == tabIndex,
-                                                onClick = {
-                                                    coroutineScope.launch {
-                                                        pagerState.animateScrollToPage(tabIndex)
-                                                    }
-                                                },
-                                                selectedContentColor = tabSelectedColor,
-                                                unselectedContentColor = tabUnselectedColor
-                                            ) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    modifier = Modifier
-                                                        .height(48.dp)
-                                                        .padding(horizontal = 16.dp)
-                                                ) {
-                                                    Text(text = tab.tabName, style = tabTextStyle)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+                                    },
+                                )
                                 }
                             }
 
@@ -1103,6 +958,20 @@ fun ForumPage(
                 }
             }
         }
+
+        // 分区网格 Sheet（底部玻璃卡 + 2 列网格）：选中分区 → 翻页并关闭。
+        ForumPartitionSheet(
+            dialogState = partitionSheetState,
+            goodLabel = stringResource(id = R.string.tab_forum_good),
+            generalTabNames = generalTabs.map { it.tabName },
+            selectedPage = currentPage,
+            onSelect = { pageIndex ->
+                partitionSheetState.show = false
+                coroutineScope.launch {
+                    pagerState.animateScrollToPage(pageIndex)
+                }
+            },
+        )
     }
 }
 
