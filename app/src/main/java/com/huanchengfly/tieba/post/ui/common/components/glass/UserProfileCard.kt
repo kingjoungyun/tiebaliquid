@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +27,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,10 +40,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.huanchengfly.tieba.post.R
@@ -233,12 +240,14 @@ fun UserProfileCard(
         2 -> "♀"
         else -> null
     }
-    // 「ID xxx · 河北 · 10.1 YEAR」：精简过的三段，空项自动跳过
+    // 「ID xxx · 10.1 YEAR」：ID 与吧龄不可改，放同一行；IP 可改，移到名字行。
     val metaLine = spec.metaOverride ?: buildList {
         add("ID " + spec.id)
-        if (spec.ipAddress.isNotEmpty()) add(spec.ipAddress)
         if (spec.tbAge.isNotEmpty()) add(spec.tbAge + " YEAR")
     }.joinToString(" · ")
+    // 简介展开态（不持久化，离开页面重置）
+    var introExpanded by remember(spec.intro) { mutableStateOf(false) }
+    var introCanExpand by remember(spec.intro) { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -248,7 +257,6 @@ fun UserProfileCard(
             // 卡片(#1C1C1E)与页底(纯黑)只差一点，加一道 8%/10% 的 hairline 才「一眼看出边界」。
             .border(width = 1.dp, color = colors.subtleStroke, shape = RoundedCornerShape(26.dp))
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // §32：头像行只放「头像 + 名字/meta」；统计与简介改为下方全宽行，
         // 避免真实数据（长名字 / 4 位数统计 / 长简介）在 230dp 的窄列里换行/溢出。
@@ -281,14 +289,44 @@ fun UserProfileCard(
             Column(
                 modifier = Modifier.weight(1f),
             ) {
-                InkLine(size = nameSp, metrics = NameInk) {
+                // §32 长名字：先按 26sp 量，放不下依次 24/22/20sp；20sp 仍放不下就省略。
+                // 名字必须单行（换行会破坏「名字顶对齐头像顶」）。
+                androidx.compose.foundation.layout.BoxWithConstraints(
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    val baseStyle = LocalTextStyle.current
+                    val measurer = rememberTextMeasurer()
+                    val density = LocalDensity.current
+                    val childCount = 1 + (if (sexEmoji != null) 1 else 0) +
+                        (if (spec.ipAddress.isNotEmpty()) 1 else 0)
+                    val gapPx = with(density) { (6.dp * (childCount - 1)).roundToPx() }
+                    val sexWidthPx = sexEmoji?.let {
+                        measurer.measure(it, baseStyle.tight(13.sp)).size.width
+                    } ?: 0
+                    val ipWidthPx = if (spec.ipAddress.isNotEmpty()) {
+                        measurer.measure(spec.ipAddress, baseStyle.tight(12.sp)).size.width
+                    } else {
+                        0
+                    }
+                    val availPx = (with(density) { maxWidth.roundToPx() } - gapPx - sexWidthPx - ipWidthPx)
+                        .coerceAtLeast(1)
+                    val nameSize = remember(displayName, availPx, nameSp) {
+                        listOf(nameSp, 24.sp, 22.sp, 20.sp).distinct().firstOrNull { candidate ->
+                            measurer.measure(
+                                text = displayName,
+                                style = baseStyle.tight(candidate).copy(fontWeight = FontWeight.SemiBold),
+                                constraints = androidx.compose.ui.unit.Constraints(maxWidth = availPx),
+                            ).lineCount == 1
+                        } ?: 20.sp
+                    }
+                    InkLine(size = nameSize, metrics = NameInk) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
                             text = displayName,
-                            style = LocalTextStyle.current.tight(nameSp).copy(
+                            style = LocalTextStyle.current.tight(nameSize).copy(
                                 fontWeight = FontWeight.SemiBold,
                             ),
                             maxLines = 1,
@@ -304,9 +342,20 @@ fun UserProfileCard(
                                 color = AppTokens.textSecondary,
                             )
                         }
+                        // IP 可改、性别可改 → 与名字同行；ID/吧龄不可改 → 下一行
+                        if (spec.ipAddress.isNotEmpty()) {
+                            Text(
+                                text = spec.ipAddress,
+                                style = LocalTextStyle.current.tight(12.sp),
+                                color = AppTokens.textSecondary,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
                     }
                 }
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -342,6 +391,7 @@ fun UserProfileCard(
 
         // §32 统计数据：卡片内独立一行、全宽三等分；数字/标签全部单行不换行。
         // 吧页的等级行（stats 槽）也放这一行的位置，全宽不变。
+        Spacer(modifier = Modifier.height(8.dp))
         if (stats != null) {
             Box(modifier = Modifier.fillMaxWidth()) {
                 stats()
@@ -371,18 +421,41 @@ fun UserProfileCard(
             }
         }
         if (spec.showIntro) {
-            Text(
-                text = spec.intro.takeIf { it.isNotEmpty() }
-                    ?: stringResource(id = R.string.tip_no_intro),
-                style = LocalTextStyle.current.copy(fontSize = 15.sp, lineHeight = 20.sp),
-                color = AppTokens.text,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Spacer(modifier = Modifier.height(14.dp))
+            val introText = spec.intro.takeIf { it.isNotEmpty() }
+                ?: stringResource(id = R.string.tip_no_intro)
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = introText,
+                    style = LocalTextStyle.current.copy(fontSize = 15.sp, lineHeight = 20.sp),
+                    color = AppTokens.text,
+                    maxLines = if (introExpanded) Int.MAX_VALUE else 2,
+                    overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { result ->
+                        if (!introExpanded) introCanExpand = result.hasVisualOverflow
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (introCanExpand || introExpanded) {
+                    Text(
+                        text = stringResource(
+                            if (introExpanded) R.string.profile_intro_collapse
+                            else R.string.profile_intro_expand
+                        ),
+                        style = LocalTextStyle.current.tight(12.sp),
+                        color = AppTokens.primary,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .align(Alignment.End)
+                            .clickable { introExpanded = !introExpanded }
+                            .padding(start = 12.dp, top = 2.dp),
+                    )
+                }
+            }
         }
 
         if (spec.badgeText != null) {
+            Spacer(modifier = Modifier.height(8.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -408,6 +481,7 @@ fun UserProfileCard(
         }
 
         if (action != null) {
+            Spacer(modifier = Modifier.height(8.dp))
             // 卡片内尾部动作：右对齐（「我的」页的「编辑资料」胶囊）
             Box(
                 modifier = Modifier.fillMaxWidth(),

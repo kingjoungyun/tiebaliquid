@@ -97,28 +97,37 @@ fun DebugDialogPreviewDialogs(
     ) {
         // 头像固定 80dp（AvatarSize）：v1.9.2 已定「资料卡头像 = 80dp」，不再做 76/74 变体
         val avatarSize = 80
-        var nameSp by remember { mutableStateOf(22) }
         var nameEmpty by remember { mutableStateOf(false) }
+        // §32 名字长度变体：4 / 10 / 16 / 24 字（验证自动缩字号 + 超长省略）
+        var nameLength by remember { mutableStateOf(10) }
+        val nameSample = "一二三四五六七八九十"
+        val displayName = if (nameEmpty) {
+            ""
+        } else {
+            nameSample.repeat(nameLength / nameSample.length + 1).take(nameLength)
+        }
         var action by remember { mutableStateOf(ProfileAction.Follow) }
         var tabIndex by remember { mutableStateOf(0) }
-        // 名字字号三档（22 / 26 / 30sp）+「空」变体（验 name.ifEmpty { nameShow } 兜底）
+        // 名字长度四档（4/10/16/24 字）+「空」变体（验 name.ifEmpty { nameShow } 兜底）
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.padding(bottom = 4.dp),
         ) {
-            listOf(22, 26, 30).forEach { size ->
+            listOf(
+                4 to "短名 4",
+                10 to "中名 10",
+                16 to "长名 16",
+                24 to "超长 24",
+            ).forEach { (len, label) ->
                 Text(
-                    text = "名字 ${size}sp",
+                    text = label,
                     fontSize = 13.sp,
-                    color = if (!nameEmpty && nameSp == size) AppTokens.primary else AppTokens.textSecondary,
+                    color = if (!nameEmpty && nameLength == len) AppTokens.primary else AppTokens.textSecondary,
                     modifier = Modifier
-                        // 28dp：debug 开关不该按 48dp 触摸区撑高，否则弹窗放不下卡片 + tab 行
                         .height(28.dp)
-                        // pointerInput 而不是 clickable：clickable 会按 48dp 最小触摸区撑高，
-                        // 弹窗高度不够时会把下面的资料卡挤扁（实测卡片少 62px、数据行只剩 1px）
-                        .pointerInput(size) {
+                        .pointerInput(len) {
                             detectTapGestures {
-                                nameSp = size
+                                nameLength = len
                                 nameEmpty = false
                             }
                         }
@@ -170,11 +179,10 @@ fun DebugDialogPreviewDialogs(
         Column(modifier = Modifier.fillMaxWidth()) {
         UserProfileCard(
             avatarSize = avatarSize.dp,
-            nameSp = nameSp.sp,
             // §32 长数据变体：真实数据才暴露的问题——名字 8 字 + 性别、统计 3 位/1.2W/3 位、
             // 简介 40 字（2 行省略）、ID 11 位 + 3 字省份 + 10.1 YEAR。所有数字/标签必须单行。
             spec = UserProfileCardSpec(
-                name = if (nameEmpty) "" else "一二三四五六七八",
+                name = displayName,
                 // name 为空时卡片应显示这个（name.ifEmpty { nameShow }）
                 nameShow = "贴吧用户_GDQCDeM",
                 sex = 2,
@@ -184,7 +192,7 @@ fun DebugDialogPreviewDialogs(
                 concernNum = 999,
                 fansNum = 12000,
                 agreeNum = 956,
-                intro = "这是一段四十个字的简介用来验证两行省略号是否生效以及不会压到头像上",
+                intro = "这是一段很长的简介用来验证两行省略号是否生效以及展开按钮是否只在溢出时出现。再加一句让它超过两行：贴吧资料卡的简介在真机上可能很长，需要折叠并提供展开入口。",
                 portraitUrl = "",
                 // 预览用本地 drawable，保证能看到真实图片（不是空灰圆）
                 portraitRes = com.huanchengfly.tieba.post.R.drawable.ic_launcher_new_round,
