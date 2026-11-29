@@ -198,7 +198,7 @@ ame 为空时兜底用它（贴吧有把 name 置空的账号，页面别处也�
 fun UserProfileCard(
     spec: UserProfileCardSpec,
     avatarSize: Dp = AvatarSize,
-    nameSp: TextUnit = 22.sp,
+    nameSp: TextUnit = 26.sp,
     onCopyIdClick: () -> Unit,
     onFollowListClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -250,8 +250,10 @@ fun UserProfileCard(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        // §32：头像行只放「头像 + 名字/meta」；统计与简介改为下方全宽行，
+        // 避免真实数据（长名字 / 4 位数统计 / 长简介）在 230dp 的窄列里换行/溢出。
         Row(
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // 头像：主页这一处 80dp 圆形（其它页面仍按原规则）
@@ -275,14 +277,9 @@ fun UserProfileCard(
                 )
             }
 
-            // 文字列高度钉死成头像高度（80dp），内部 SpaceBetween：三行各装进自己的「墨迹盒」
-            // （见 [InkLine]），于是 SpaceBetween 均分的是**墨迹间隙** ——
-            // 名字墨迹顶 = 头像顶、数据墨迹底 = 头像底、两处墨迹间隙相等，都不需要额外 offset。
+            // 右侧列只装名字 + meta：名字墨迹顶仍贴头像顶（InkLine），meta 12sp 单行省略。
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(avatarSize),
-                verticalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.weight(1f),
             ) {
                 InkLine(size = nameSp, metrics = NameInk) {
                     Row(
@@ -309,19 +306,20 @@ fun UserProfileCard(
                         }
                     }
                 }
-                InkLine(size = 13.sp, metrics = MetaInk) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = metaLine,
-                            style = LocalTextStyle.current.tight(13.sp),
-                            color = AppTokens.textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = metaLine,
+                        style = LocalTextStyle.current.tight(12.sp),
+                        color = AppTokens.textSecondary,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
                         // 自定义 meta（吧页统计行）没有 ID 可复制，不画复制图标
                         if (spec.metaOverride == null) {
                             Icon(
@@ -338,47 +336,47 @@ fun UserProfileCard(
                                     .clickable(onClick = onCopyIdClick),
                             )
                         }
-                    }
-                }
-                if (stats != null) {
-                    // 自定义第三行（吧页等级行）：高度由内容决定，SpaceBetween 让它贴住头像底
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        stats()
-                    }
-                } else {
-                    InkLine(size = 15.sp, metrics = StatInk) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        ) {
-                            ProfileStat(
-                                label = stringResource(id = R.string.text_stat_follow),
-                                value = spec.concernNum.getShortNumString(),
-                                onClick = onFollowListClick,
-                            )
-                            ProfileStat(
-                                label = stringResource(id = R.string.text_stat_fans),
-                                value = spec.fansNum.getShortNumString(),
-                            )
-                            ProfileStat(
-                                label = stringResource(id = R.string.text_stat_agrees),
-                                value = spec.agreeNum.getShortNumString(),
-                            )
-                        }
-                    }
                 }
             }
         }
 
-        // 简介行：动作（关注 / 已关注 / 编辑资料）已经移到 tab 行右侧的胶囊里，
-        // 卡片里只剩简介，宽度全给文字。
+        // §32 统计数据：卡片内独立一行、全宽三等分；数字/标签全部单行不换行。
+        // 吧页的等级行（stats 槽）也放这一行的位置，全宽不变。
+        if (stats != null) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                stats()
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ProfileStat(
+                    label = stringResource(id = R.string.text_stat_follow),
+                    value = spec.concernNum.getShortNumString(),
+                    onClick = onFollowListClick,
+                    modifier = Modifier.weight(1f),
+                )
+                ProfileStat(
+                    label = stringResource(id = R.string.text_stat_fans),
+                    value = spec.fansNum.getShortNumString(),
+                    modifier = Modifier.weight(1f),
+                )
+                ProfileStat(
+                    label = stringResource(id = R.string.text_stat_agrees),
+                    value = spec.agreeNum.getShortNumString(),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
         if (spec.showIntro) {
             Text(
                 text = spec.intro.takeIf { it.isNotEmpty() }
                     ?: stringResource(id = R.string.tip_no_intro),
                 style = LocalTextStyle.current.copy(fontSize = 15.sp, lineHeight = 20.sp),
                 color = AppTokens.text,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -436,13 +434,17 @@ private fun ProfileStat(
     ) {
         Text(
             text = label,
-            style = LocalTextStyle.current.tight(15.sp),
+            style = LocalTextStyle.current.tight(12.sp),
             color = AppTokens.textSecondary,
+            maxLines = 1,
+            softWrap = false,
         )
         Text(
             text = value,
             style = LocalTextStyle.current.tight(15.sp).copy(fontWeight = FontWeight.SemiBold),
             color = AppTokens.text,
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }

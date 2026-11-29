@@ -171,18 +171,20 @@ fun DebugDialogPreviewDialogs(
         UserProfileCard(
             avatarSize = avatarSize.dp,
             nameSp = nameSp.sp,
+            // §32 长数据变体：真实数据才暴露的问题——名字 8 字 + 性别、统计 3 位/1.2W/3 位、
+            // 简介 40 字（2 行省略）、ID 11 位 + 3 字省份 + 10.1 YEAR。所有数字/标签必须单行。
             spec = UserProfileCardSpec(
-                name = if (nameEmpty) "" else "特没谱先生",
+                name = if (nameEmpty) "" else "一二三四五六七八",
                 // name 为空时卡片应显示这个（name.ifEmpty { nameShow }）
                 nameShow = "贴吧用户_GDQCDeM",
                 sex = 2,
-                id = 1234567L,
-                ipAddress = "河北",
+                id = 23875513846L,
+                ipAddress = "黑龙江",
                 tbAge = "10.1",
-                concernNum = 220,
-                fansNum = 0,
-                agreeNum = 9055,
-                intro = "别泥吗点关注我！",
+                concernNum = 999,
+                fansNum = 12000,
+                agreeNum = 956,
+                intro = "这是一段四十个字的简介用来验证两行省略号是否生效以及不会压到头像上",
                 portraitUrl = "",
                 // 预览用本地 drawable，保证能看到真实图片（不是空灰圆）
                 portraitRes = com.huanchengfly.tieba.post.R.drawable.ic_launcher_new_round,
