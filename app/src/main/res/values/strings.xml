@@ -528,6 +528,8 @@
     <string name="about_project_phosphor_icons">Phosphor Icons</string>
     <string name="about_font_harmony_sans">鸿蒙字体（HarmonyOS Sans SC）</string>
     <string name="about_current_version">当前版本</string>
+    <string name="about_experimental_on">实验性功能：已开启</string>
+    <string name="about_experimental_off">实验性功能：已关闭</string>
     <string name="summary_now_account">已登录账号 %s</string>
     <string name="summary_not_logged_in">未登录，点击登录</string>
     <!--

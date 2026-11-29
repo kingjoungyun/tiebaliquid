@@ -2,6 +2,10 @@ package com.huanchengfly.tieba.post.ui.page.settings.about
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.AlertDialog
 import androidx.compose.material.ExperimentalMaterialApi
@@ -15,6 +19,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.huanchengfly.tieba.post.BuildConfig
@@ -25,12 +31,14 @@ import com.huanchengfly.tieba.post.ui.common.prefs.PrefsScreen
 import com.huanchengfly.tieba.post.ui.common.prefs.widgets.TextPref
 import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
 import com.huanchengfly.tieba.post.utils.UpdateChecker
+import com.huanchengfly.tieba.post.utils.appPreferences
 import com.huanchengfly.tieba.post.utils.launchUrl
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * 关于页（设置页风格）：在此致谢卡片 + 当前版本卡片。
@@ -139,12 +147,32 @@ fun AboutPage(
             }
             // 当前版本：独立卡片（无组标题），点击 = 检查更新
             prefsItem {
-                TextPref(
-                    title = versionTitle,
-                    trailingValue = BuildConfig.VERSION_NAME,
-                    enabled = !checkingUpdate,
-                    onClick = { checkUpdate() },
-                )
+                Box(
+                    modifier = Modifier.onVersionLongPress {
+                        // 隐藏入口（不写任何 UI 提示）：长按 1.5s 切换实验性功能；
+                        // 与点击「检查更新」不冲突——长按后消费抬手，行自身的 onClick 不会触发。
+                        val enable = !context.appPreferences.showExperimentalFeatures
+                        context.appPreferences.showExperimentalFeatures = enable
+                        coroutineScope.launch {
+                            snackbarHostState.showSnackbar(
+                                context.getString(
+                                    if (enable) {
+                                        R.string.about_experimental_on
+                                    } else {
+                                        R.string.about_experimental_off
+                                    }
+                                )
+                            )
+                        }
+                    }
+                ) {
+                    TextPref(
+                        title = versionTitle,
+                        trailingValue = BuildConfig.VERSION_NAME,
+                        enabled = !checkingUpdate,
+                        onClick = { checkUpdate() },
+                    )
+                }
             }
         }
 
@@ -183,6 +211,39 @@ fun AboutPage(
                     }
                 },
             )
+        }
+    }
+}
+
+/**
+ * 长按 1.5s 的回调（只给「当前版本」行的隐藏入口用）。
+ *
+ * 为什么不用 `combinedClickable`：行内部由 GlasmioPreferenceEntry 自带 clickable，
+ * 外层再挂 clickable 会被它吃掉（见 PrefsListItem 的注释）。这里在 Initial pass 观察手势：
+ * - 1.5s 内抬手 → 不处理，行自己的 onClick（检查更新）照常触发；
+ * - 超时 → 触发 [onLongPress]，然后把随后的抬手 consume 掉，避免行再触发一次 onClick；
+ * - 滚动等 cancel 不会误触发（只有超时才走长按分支）。
+ */
+private fun Modifier.onVersionLongPress(onLongPress: () -> Unit): Modifier = pointerInput(onLongPress) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        var released = false
+        withTimeoutOrNull(1_500L) {
+            waitForUpOrCancellation(pass = PointerEventPass.Initial)
+            released = true
+        }
+        if (!released) {
+            onLongPress()
+            // 消费之后的抬手，防止行的 onClick 也触发
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed) {
+                    change.consume()
+                    break
+                }
+                if (change.isConsumed) break
+            }
         }
     }
 }
