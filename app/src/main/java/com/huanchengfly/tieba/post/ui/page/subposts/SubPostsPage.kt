@@ -71,6 +71,7 @@ import com.huanchengfly.tieba.post.ui.common.theme.compose.threadBottomBar
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
 import com.huanchengfly.tieba.post.ui.page.thread.ThreadBottomBarInset
+import com.huanchengfly.tieba.post.ui.common.components.glass.ReadingSurface
 import com.huanchengfly.tieba.post.ui.common.theme.glass.GlassLargeTitle
 import com.huanchengfly.tieba.post.ui.common.theme.glass.GlassPage
 import com.huanchengfly.tieba.post.ui.common.theme.glass.rememberGlassTitleCollapse
@@ -407,7 +408,8 @@ internal fun SubPostsContent(
                 state = lazyListState,
                 contentPadding = PaddingValues(
                     top = padding.calculateTopPadding(),
-                    bottom = bottomInset,
+                    // §30：楼中楼白面存在时底部留白交给白面 footer，白面才能「底部到底」。
+                    bottom = if (subPosts.isNotEmpty()) 0.dp else bottomInset,
                 ),
             ) {
                 item(key = "Post$postId") {
@@ -472,17 +474,19 @@ internal fun SubPostsContent(
                 // §22：LEGACY 的「共 N 条回复」计数补回玻璃版（原来这里是 0 高度占位，
                 // 计数被吞了）。仍用 item（不做 sticky），保持 scrollToItem(2 + index) 的 index 语义。
                 item(key = "SubPostsHeader") {
-                    Text(
-                        text = stringResource(
-                            id = R.string.title_sub_posts_header,
-                            totalCount
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        fontSize = 13.sp,
-                        color = AppTokens.textSecondary,
-                    )
+                    ReadingSurface(first = true) {
+                        Text(
+                            text = stringResource(
+                                id = R.string.title_sub_posts_header,
+                                totalCount
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            fontSize = 13.sp,
+                            color = AppTokens.textSecondary,
+                        )
+                    }
                 }
                 itemsIndexed(
                     items = subPosts,
@@ -490,6 +494,7 @@ internal fun SubPostsContent(
                 ) { _, item ->
                     // 命中屏蔽词的楼中楼直接不渲染
                     if (item.hidden) return@itemsIndexed
+                    ReadingSurface(first = false) {
                     SubPostItem(
                         item = item,
                         glassmio = true,
@@ -542,6 +547,14 @@ internal fun SubPostsContent(
                             confirmDeleteDialogState.show()
                         },
                     )
+                    }
+                }
+                if (subPosts.isNotEmpty()) {
+                    item(key = "ReadingSurfaceFooter") {
+                        ReadingSurface(first = false, showDivider = false) {
+                            Spacer(modifier = Modifier.height(bottomInset))
+                        }
+                    }
                 }
             }
         }
@@ -689,7 +702,7 @@ private fun SubPostItem(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 7.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                 ) {
                     if (author != null) {
                         Avatar(

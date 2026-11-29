@@ -139,6 +139,7 @@ import com.huanchengfly.tieba.post.ui.common.PbContentText
 import com.huanchengfly.tieba.post.ui.common.LocalThreadImageRadius
 import com.huanchengfly.tieba.post.ui.common.LocalThreadImagesEnabled
 import com.huanchengfly.tieba.post.ui.common.PicWaterfallContentRender
+import com.huanchengfly.tieba.post.ui.common.components.glass.ReadingSurface
 import com.huanchengfly.tieba.post.ui.common.theme.compose.invertChipBackground
 import com.huanchengfly.tieba.post.ui.common.theme.compose.invertChipContent
 import com.huanchengfly.tieba.post.ui.common.theme.compose.loadMoreIndicator
@@ -1417,7 +1418,7 @@ fun ThreadPage(
             if (!desc) {
                 item("LatestPostsTip") {
                     Container {
-                        FloorSurface(first = tipFirst, showDivider = !tipFirst) {
+                        ReadingSurface(first = tipFirst, showDivider = !tipFirst) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1445,7 +1446,7 @@ fun ThreadPage(
                 // 命中屏蔽词的楼层直接不渲染
                 if (postItem.hidden) return@itemsIndexed
                 Container {
-                    FloorSurface(first = itemsFirst && index == 0) {
+                    ReadingSurface(first = itemsFirst && index == 0) {
                         PostCard(
                             postItem.post,
                             postItem.contentRenders,
@@ -1458,7 +1459,7 @@ fun ThreadPage(
             if (desc) {
                 item("LatestPostsTip") {
                     Container {
-                        FloorSurface(first = false, showDivider = false) {
+                        ReadingSurface(first = false, showDivider = false) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1829,7 +1830,7 @@ fun ThreadPage(
                             item(key = "LoadPreviousBtn") {
                                 if (hasPrevious) {
                                     Container {
-                                        FloorSurface(first = firstFloorIsLoadPrevious) {
+                                        ReadingSurface(first = firstFloorIsLoadPrevious) {
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -1907,7 +1908,7 @@ fun ThreadPage(
                                     // 命中屏蔽词的楼层直接不渲染
                                     if (postItem.hidden) return@itemsIndexed
                                     Container {
-                                        FloorSurface(first = firstFloorIsData && index == 0) {
+                                        ReadingSurface(first = firstFloorIsData && index == 0) {
                                             PostCard(
                                                 postItem.post,
                                                 postItem.contentRenders,
@@ -1923,7 +1924,7 @@ fun ThreadPage(
                             }
                             if (hasFloorData || hasLatestFloor) {
                                 item(key = "FloorSurfaceFooter") {
-                                    FloorSurface(first = false, showDivider = false) {
+                                    ReadingSurface(first = false, showDivider = false) {
                                         Spacer(modifier = Modifier.height(threadBottomInset))
                                     }
                                 }
@@ -2076,43 +2077,6 @@ private fun GlasmioMainPostCard(
                 }
             }
         }
-    }
-}
-
-/**
- * §30 阅读面：楼层区的一整块白色内容面（不是每层一张卡）。
- *
- * 每个楼层 item 都画同一块面：左右 8dp gutter、白底、上下连续拼接；只有第一块切
- * 26dp 顶角、最后一块不切底角，所以视觉上是一整块。非首块顶部画 1px 分隔线，
- * 左侧缩进 16dp。
- */
-@Composable
-private fun FloorSurface(
-    first: Boolean,
-    showDivider: Boolean = true,
-    content: @Composable () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp)
-            .then(
-                if (first) {
-                    Modifier.clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
-                } else {
-                    Modifier
-                }
-            )
-            .background(AppTokens.floorSurface),
-    ) {
-        if (!first && showDivider) {
-            Divider(
-                modifier = Modifier.padding(start = 16.dp),
-                color = AppTokens.floorSeparator,
-                thickness = 1.dp,
-            )
-        }
-        content()
     }
 }
 
