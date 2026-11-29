@@ -224,7 +224,7 @@ private fun getDescText(
     val texts = listOfNotNull(
         time?.let { getRelativeTimeString(App.INSTANCE, it) },
         if (floor > 1) App.INSTANCE.getString(R.string.tip_post_floor, floor) else null,
-        if (ipAddress.isNullOrEmpty()) null else App.INSTANCE.getString(
+        if (ipAddress.isNullOrBlank()) null else App.INSTANCE.getString(
             R.string.text_ip_location,
             ipAddress
         )
@@ -1994,7 +1994,8 @@ private fun GlasmioMainPostCard(
         backdrop = backdrop,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 9.dp),
+            // §30：与楼层白面同宽（左右各 8dp gutter），主楼卡不再比白面窄 8dp
+            .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 9.dp),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             if (!immersiveMode) {

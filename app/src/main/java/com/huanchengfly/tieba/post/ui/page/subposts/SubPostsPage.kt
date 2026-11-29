@@ -571,7 +571,10 @@ private fun getDescText(
     val texts = listOfNotNull(
         time?.let { DateTimeUtils.getRelativeTimeString(App.INSTANCE, it) },
         if (floor > 0) App.INSTANCE.getString(R.string.tip_post_floor, floor) else null,
-        ipAddress?.let { App.INSTANCE.getString(R.string.text_ip_location, it) }
+        // 方案 C：服务端 pb/floor 不返回 IP 时（空/空白串）不拼「来自」，只留 时间 · 第 N 楼。
+        // 参数保留，未来接口恢复可直接生效。
+        ipAddress?.takeIf { it.isNotBlank() }
+            ?.let { App.INSTANCE.getString(R.string.text_ip_location, it) }
     )
     if (texts.isEmpty()) return ""
     return texts.joinToString(" · ")
