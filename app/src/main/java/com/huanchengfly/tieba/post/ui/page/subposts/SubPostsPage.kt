@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -320,6 +321,20 @@ internal fun SubPostsContent(
 
     val navigationBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomInset = ThreadBottomBarInset + navigationBarBottom
+    // §30 短列表：白面要铺满视口。footer 高度 = max(视口剩余, 底部 inset)：
+    // 剩余量按「最后一个非 footer item 的 bottom」算（footer 自身不参与，避免高度震荡）；
+    // 内容超出视口时剩余≈0，footer 退回只承担底部 inset，滚动行为不变。
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val surfaceFooterHeight = remember(lazyListState) {
+        derivedStateOf {
+            val info = lazyListState.layoutInfo
+            val lastContent = info.visibleItemsInfo.lastOrNull { it.key != "ReadingSurfaceFooter" }
+                ?: return@derivedStateOf 0.dp
+            val remainingPx = (info.viewportEndOffset - (lastContent.offset + lastContent.size))
+                .coerceAtLeast(0)
+            maxOf(with(density) { remainingPx.toDp() }, bottomInset)
+        }
+    }.value
     var largeTitleHeightPx by remember { mutableIntStateOf(0) }
     val isLargeTitleCollapsed = rememberGlassTitleCollapse(lazyListState, largeTitleHeightPx)
     val topScrimAlpha by animateFloatAsState(
@@ -552,7 +567,7 @@ internal fun SubPostsContent(
                 if (subPosts.isNotEmpty()) {
                     item(key = "ReadingSurfaceFooter") {
                         ReadingSurface(first = false, showDivider = false) {
-                            Spacer(modifier = Modifier.height(bottomInset))
+                            Spacer(modifier = Modifier.height(surfaceFooterHeight))
                         }
                     }
                 }

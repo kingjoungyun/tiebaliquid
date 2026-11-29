@@ -1412,6 +1412,18 @@ fun ThreadPage(
     val firstFloorIsLoadPrevious = hasPrevious && !firstFloorIsLatest && !firstFloorIsTip
     val firstFloorIsData =
         hasFloorData && !firstFloorIsLatest && !firstFloorIsTip && !firstFloorIsLoadPrevious
+    // §30 短列表：楼层白面铺满视口（同楼中楼）。footer 自身不参与剩余量计算，避免高度震荡。
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val surfaceFooterHeight = remember(lazyListState) {
+        derivedStateOf {
+            val info = lazyListState.layoutInfo
+            val lastContent = info.visibleItemsInfo.lastOrNull { it.key != "FloorSurfaceFooter" }
+                ?: return@derivedStateOf 0.dp
+            val remainingPx = (info.viewportEndOffset - (lastContent.offset + lastContent.size))
+                .coerceAtLeast(0)
+            maxOf(with(density) { remainingPx.toDp() }, threadBottomInset)
+        }
+    }.value
 
     fun LazyListScope.latestPosts(desc: Boolean, tipFirst: Boolean, itemsFirst: Boolean) {
         if (latestPosts.isNotEmpty()) {
@@ -1925,7 +1937,7 @@ fun ThreadPage(
                             if (hasFloorData || hasLatestFloor) {
                                 item(key = "FloorSurfaceFooter") {
                                     ReadingSurface(first = false, showDivider = false) {
-                                        Spacer(modifier = Modifier.height(threadBottomInset))
+                                        Spacer(modifier = Modifier.height(surfaceFooterHeight))
                                     }
                                 }
                             }
