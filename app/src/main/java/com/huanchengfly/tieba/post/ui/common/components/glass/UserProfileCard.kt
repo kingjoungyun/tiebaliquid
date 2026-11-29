@@ -82,8 +82,14 @@ val AvatarSize = 80.dp
  */
 private data class InkMetrics(val inkHeight: Float, val inkTop: Float)
 
-/** 名字：22sp 时墨迹顶缩进 5px（0.087em）、墨迹高 0.935em。 */
-private val NameInk = InkMetrics(inkHeight = 0.94f, inkTop = 0.09f)
+/**
+ * 名字：墨迹高 0.94em。
+ *
+ * 墨迹顶缩进取 0.105em（比最早实测的 5px/22sp≈0.087em 多 0.018em）：CJK 名字（如「小玖打水漂」）
+ * 会向上 1px，仍在 ±2px 内；以 Latin 开头的吧名（如「deepseek吧」，首字墨迹更低）则从 3px 收敛到 2px。
+ * 两头都在验收阈值内。
+ */
+private val NameInk = InkMetrics(inkHeight = 0.94f, inkTop = 0.105f)
 
 /** ID 行：13sp 时墨迹顶缩进 3px（0.088em）、墨迹高 0.938em。 */
 private val MetaInk = InkMetrics(inkHeight = 0.94f, inkTop = 0.09f)
@@ -164,6 +170,10 @@ ame 为空时兜底用它（贴吧有把 name 置空的账号，页面别处也�
     val portraitUrl: String,
     /** 吧务等级 / 神认证之类的一行徽标文字（没有就 null）。 */
     val badgeText: String? = null,
+    /** 覆盖「ID xxx · 地区 · 吧龄」那一行（吧页展示关注/回贴统计）。null = 按 id/ip/tbAge 自动拼。 */
+    val metaOverride: String? = null,
+    /** 是否画简介行；吧页没有简介，传 false（也不显示占位）。 */
+    val showIntro: Boolean = true,
     /** 仅 debug 预览用：本地 drawable 资源 id（非 null 时优先于 [portraitUrl]）。 */
     val portraitRes: Int? = null,
 )
@@ -192,6 +202,27 @@ fun UserProfileCard(
     onCopyIdClick: () -> Unit,
     onFollowListClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * 第三行（默认是「关注 / 粉丝 / 获赞」）的自定义内容。
+     *
+     * 吧页把它换成等级行（进度条 + LV8 ModelV1 / LV0 未关注 / LV0 登录后查看）：
+     * 布局仍然三行、名字顶齐头像顶、最后一行贴住头像底，所以和资料页是同一套版式。
+     */
+    stats: (@Composable () -> Unit)? = null,
+    /**
+     * 卡片底部（简介 / 徽标之后）的可选追加槽。
+     *
+     * 例如「简介 + 吧等级行」这种两行尾部的场景；只有一行尾部时优先用 [stats] 或 [action]，
+     * 避免卡片被撑高。
+     */
+    footer: (@Composable () -> Unit)? = null,
+    /**
+     * 卡片内的动作槽（尾部、右对齐）：`isSelf` 的「编辑资料」胶囊放这里。
+     *
+     * 资料页的动作在 tab 行右侧（不传）；「我的」页没有 tab 行，必须留在卡片内，
+     * 否则动作看起来与卡片脱离。
+     */
+    action: (@Composable () -> Unit)? = null,
 ) {
     val colors = GlasmioTheme.colors
     // name 为空时退回 nameShow：真实存在这种账号（实测「伏枥骥」那页 name 为空，
@@ -203,7 +234,7 @@ fun UserProfileCard(
         else -> null
     }
     // 「ID xxx · 河北 · 10.1 YEAR」：精简过的三段，空项自动跳过
-    val metaLine = buildList {
+    val metaLine = spec.metaOverride ?: buildList {
         add("ID " + spec.id)
         if (spec.ipAddress.isNotEmpty()) add(spec.ipAddress)
         if (spec.tbAge.isNotEmpty()) add(spec.tbAge + " YEAR")
@@ -291,39 +322,49 @@ fun UserProfileCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        Icon(
-                            imageVector = PhosphorIcons["copy"] ?: Icons.Outlined.ContentCopy,
-                            contentDescription = stringResource(
-                                id = R.string.text_profile_user_id,
-                                spec.id.toString(),
-                            ),
-                            tint = AppTokens.textSecondary,
-                            // requiredSize 而不是 size：ID 行的墨迹盒只有 0.94×13sp ≈ 12.2dp，
-                            // size 会被父约束压小；这里保住 15dp 的点击区域，溢出部分画在盒外。
-                            modifier = Modifier
-                                .requiredSize(15.dp)
-                                .clickable(onClick = onCopyIdClick),
-                        )
+                        // 自定义 meta（吧页统计行）没有 ID 可复制，不画复制图标
+                        if (spec.metaOverride == null) {
+                            Icon(
+                                imageVector = PhosphorIcons["copy"] ?: Icons.Outlined.ContentCopy,
+                                contentDescription = stringResource(
+                                    id = R.string.text_profile_user_id,
+                                    spec.id.toString(),
+                                ),
+                                tint = AppTokens.textSecondary,
+                                // requiredSize 而不是 size：ID 行的墨迹盒只有 0.94×13sp ≈ 12.2dp，
+                                // size 会被父约束压小；这里保住 15dp 的点击区域，溢出部分画在盒外。
+                                modifier = Modifier
+                                    .requiredSize(15.dp)
+                                    .clickable(onClick = onCopyIdClick),
+                            )
+                        }
                     }
                 }
-                InkLine(size = 15.sp, metrics = StatInk) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        ProfileStat(
-                            label = stringResource(id = R.string.text_stat_follow),
-                            value = spec.concernNum.getShortNumString(),
-                            onClick = onFollowListClick,
-                        )
-                        ProfileStat(
-                            label = stringResource(id = R.string.text_stat_fans),
-                            value = spec.fansNum.getShortNumString(),
-                        )
-                        ProfileStat(
-                            label = stringResource(id = R.string.text_stat_agrees),
-                            value = spec.agreeNum.getShortNumString(),
-                        )
+                if (stats != null) {
+                    // 自定义第三行（吧页等级行）：高度由内容决定，SpaceBetween 让它贴住头像底
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        stats()
+                    }
+                } else {
+                    InkLine(size = 15.sp, metrics = StatInk) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            ProfileStat(
+                                label = stringResource(id = R.string.text_stat_follow),
+                                value = spec.concernNum.getShortNumString(),
+                                onClick = onFollowListClick,
+                            )
+                            ProfileStat(
+                                label = stringResource(id = R.string.text_stat_fans),
+                                value = spec.fansNum.getShortNumString(),
+                            )
+                            ProfileStat(
+                                label = stringResource(id = R.string.text_stat_agrees),
+                                value = spec.agreeNum.getShortNumString(),
+                            )
+                        }
                     }
                 }
             }
@@ -331,15 +372,17 @@ fun UserProfileCard(
 
         // 简介行：动作（关注 / 已关注 / 编辑资料）已经移到 tab 行右侧的胶囊里，
         // 卡片里只剩简介，宽度全给文字。
-        Text(
-            text = spec.intro.takeIf { it.isNotEmpty() }
-                ?: stringResource(id = R.string.tip_no_intro),
-            style = LocalTextStyle.current.copy(fontSize = 15.sp, lineHeight = 20.sp),
-            color = AppTokens.text,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        if (spec.showIntro) {
+            Text(
+                text = spec.intro.takeIf { it.isNotEmpty() }
+                    ?: stringResource(id = R.string.tip_no_intro),
+                style = LocalTextStyle.current.copy(fontSize = 15.sp, lineHeight = 20.sp),
+                color = AppTokens.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
 
         if (spec.badgeText != null) {
             Row(
@@ -357,6 +400,22 @@ fun UserProfileCard(
                     style = LocalTextStyle.current.copy(fontSize = 15.sp),
                     color = AppTokens.primary,
                 )
+            }
+        }
+
+        if (footer != null) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                footer()
+            }
+        }
+
+        if (action != null) {
+            // 卡片内尾部动作：右对齐（「我的」页的「编辑资料」胶囊）
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                action()
             }
         }
     }

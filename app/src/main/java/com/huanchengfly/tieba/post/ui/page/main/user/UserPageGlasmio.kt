@@ -368,31 +368,25 @@ private fun SelfProfileHeader(
     onFollowListClick: () -> Unit,
 ) {
     val spec = remember(account, user) { myProfileCardSpec(account, user) }
-    Column(modifier = Modifier.fillMaxWidth()) {
-        UserProfileCard(
-            spec = spec,
-            nameSp = 26.sp,
-            onCopyIdClick = onCopyId,
-            onFollowListClick = onFollowListClick,
-            modifier = Modifier
-                .fillMaxWidth()
-                // 整卡可点 → 自己的个人主页（旧版账户卡的行为）；先 clip 保证 ripple 不越过圆角
-                .clip(RoundedCornerShape(26.dp))
-                .clickable(role = Role.Button, onClick = onClickCard),
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp),
-            horizontalArrangement = Arrangement.End,
-        ) {
+    UserProfileCard(
+        spec = spec,
+        nameSp = 26.sp,
+        onCopyIdClick = onCopyId,
+        onFollowListClick = onFollowListClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            // 整卡可点 → 自己的个人主页（旧版账户卡的行为）；先 clip 保证 ripple 不越过圆角
+            .clip(RoundedCornerShape(26.dp))
+            .clickable(role = Role.Button, onClick = onClickCard),
+        // 与资料卡的规则一致：动作胶囊在卡片内的尾部槽，而不是浮在卡片外面
+        action = {
             ProfileActionPill(
                 action = ProfileAction.EditProfile,
                 label = stringResource(id = R.string.menu_edit_info),
                 onClick = onEditProfile,
             )
-        }
-    }
+        },
+    )
 }
 
 /**

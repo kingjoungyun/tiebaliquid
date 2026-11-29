@@ -46,12 +46,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.huanchengfly.tieba.post.R
@@ -60,10 +56,11 @@ import com.huanchengfly.tieba.post.arch.ImmutableHolder
 import com.huanchengfly.tieba.post.ui.common.components.glass.GlassDialogCard
 import com.huanchengfly.tieba.post.ui.common.components.glass.ProfileAction
 import com.huanchengfly.tieba.post.ui.common.components.glass.ProfileActionPill
+import com.huanchengfly.tieba.post.ui.common.components.glass.UserProfileCard
+import com.huanchengfly.tieba.post.ui.common.components.glass.UserProfileCardSpec
 import com.huanchengfly.tieba.post.ui.common.icons.PhosphorIcons
 import com.huanchengfly.tieba.post.ui.common.theme.glass.AppTokens
 import com.huanchengfly.tieba.post.ui.widgets.compose.AnchorMenu
-import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
 import com.huanchengfly.tieba.post.ui.widgets.compose.DialogState
 import com.huanchengfly.tieba.post.ui.widgets.compose.MenuScope
 import com.huanchengfly.tieba.post.ui.widgets.compose.ProvideContentColor
@@ -73,8 +70,6 @@ import com.huanchengfly.tieba.post.utils.StringUtil.getShortNumString
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.glass.GlassSurface
-import io.github.neoruaa.glasmio.glass.render.backdrops.emptyBackdrop
-import io.github.neoruaa.glasmio.ui.GlasmioCard
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
 import kotlin.math.max
 
@@ -169,11 +164,22 @@ fun ForumTopBarMenu(
 }
 
 /**
- * 吧头卡片：第一行吧名（34sp），第二行 头像 + 统计（+ 关注 / 签到），第三行（已关注时）等级。
+ * 吧头卡片：**复用个人主页资料卡**（[UserProfileCard] + [UserProfileCardSpec]）。
+ *
+ * ```
+ * ╭────────────────────────────────────╮
+ * │ ╭──────╮ deepseek吧                  │ ← 名字顶 = 头像顶（InkLine）
+ * │ │ 80dp │ 关注 30.2W · 回贴 112.1W    │
+ * │ │ 圆形 │ ▰▰▰ LV0 登录后查看          │
+ * │ ╰──────╯                            │
+ * ╰────────────────────────────────────╯
+ * ```
+ *
+ * 与资料页同一套版式和墨迹规则：80dp 圆头像、名字 / meta / 第三行都进 `InkLine`、
+ * 由 `SpaceBetween` 均分，名字墨迹顶贴住头像顶。吧名沿用资料卡的名字字号（不再另设 34sp）；
+ * meta 行用 `metaOverride` 换成「关注 · 回贴」统计；第三行用 `stats` 槽换成等级行。
  *
  * 整卡可点 → 吧资料页（沿用旧版 `onOpenForumInfo`）。
- * `GlasmioCard` 的 `backdrop` 显式给 `emptyBackdrop()`：这个卡片是实色材质，不需要采样；
- * 让默认值去读 `LocalGlassBackdrop` 在录制层里会变成「自己采样自己」（同 `PostCard` 的处理）。
  */
 @Composable
 fun GlasmioForumHeaderCard(
@@ -182,71 +188,43 @@ fun GlasmioForumHeaderCard(
     isLoggedIn: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val colors = GlasmioTheme.colors
     val forum = remember(forumInfoImmutableHolder) { forumInfoImmutableHolder.get() }
-    val backdrop = remember { emptyBackdrop() }
-
-    GlasmioCard(
-        modifier = modifier.fillMaxWidth(),
-        backdrop = backdrop,
-        onClick = onOpenForumInfo,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
-        ) {
-            // 大标题搬进卡片第一行：滚动时它随卡片一起收走，收起后由顶栏的吧名胶囊接替。
-            Text(
-                text = stringResource(id = R.string.title_forum, forum.name),
-                style = IosTypography.largeTitle,
-                color = colors.content,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Avatar(
-                    data = forum.avatar,
-                    size = 36.dp,
-                    contentDescription = null,
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = forumStatsText(forum, colors.secondaryContent, colors.content),
-                    style = IosTypography.footnote,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-            ForumLevelLine(forum = forum, isLoggedIn = isLoggedIn)
-        }
-    }
-}
-
-/** 「关注 12.3万 · 回贴 8.2万」：标签走次级色、数字走主内容色 semibold（与「我的」页统计行同构）。 */
-@Composable
-private fun forumStatsText(
-    forum: ForumInfo,
-    labelColor: Color,
-    valueColor: Color,
-): AnnotatedString = buildAnnotatedString {
-    withStyle(SpanStyle(color = labelColor)) { append(stringResource(id = R.string.text_stat_follow)) }
-    append(" ")
-    withStyle(SpanStyle(color = valueColor, fontWeight = FontWeight.SemiBold)) {
+    val followLabel = stringResource(id = R.string.text_stat_follow)
+    val postLabel = stringResource(id = R.string.title_stat_posts_num)
+    val statsText = buildString {
+        append(followLabel)
+        append(" ")
         append(forum.member_num.getShortNumString())
-    }
-    withStyle(SpanStyle(color = labelColor)) { append("  ·  ") }
-    withStyle(SpanStyle(color = labelColor)) { append(stringResource(id = R.string.title_stat_posts_num)) }
-    append(" ")
-    withStyle(SpanStyle(color = valueColor, fontWeight = FontWeight.SemiBold)) {
+        append(" · ")
+        append(postLabel)
+        append(" ")
         append(forum.post_num.getShortNumString())
     }
+    UserProfileCard(
+        spec = UserProfileCardSpec(
+            name = stringResource(id = R.string.title_forum, forum.name),
+            sex = 0,
+            id = 0L,
+            ipAddress = "",
+            tbAge = "",
+            concernNum = 0,
+            fansNum = 0,
+            agreeNum = 0,
+            intro = "",
+            portraitUrl = forum.avatar,
+            metaOverride = statsText,
+            showIntro = false,
+        ),
+        onCopyIdClick = {},
+        onFollowListClick = {},
+        stats = {
+            ForumLevelLine(forum = forum, isLoggedIn = isLoggedIn)
+        },
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(26.dp))
+            .clickable(onClick = onOpenForumInfo),
+    )
 }
 
 /**

@@ -31,7 +31,7 @@ def parse_bounds(text: str):
     return tuple(int(v) for v in m.groups())  # left, top, right, bottom
 
 
-def ink_rows(image: Image.Image, box, threshold: int = 60, pad: int = 2):
+def ink_rows(image: Image.Image, box, threshold: int = 60, pad: int = 2, min_px: int = 2):
     """返回 (首墨迹行, 末墨迹行)；用「与卡片主色差 > threshold」判定墨迹。
 
     pad：把扫描窗口上下左右各外扩几个像素。墨迹盒紧贴字形时（见
@@ -59,7 +59,7 @@ def ink_rows(image: Image.Image, box, threshold: int = 60, pad: int = 2):
             c = px[x, y]
             if abs(c[0] - bg[0]) + abs(c[1] - bg[1]) + abs(c[2] - bg[2]) > threshold:
                 count += 1
-        if count >= 2:
+        if count >= min_px:
             rows.append(y)
     if not rows:
         return None
@@ -72,8 +72,14 @@ def main() -> int:
     ap.add_argument('--shot', required=True, type=Path)
     ap.add_argument('--name', default='特没谱先生')
     ap.add_argument('--meta-prefix', default='ID ')
+    # 吧页资料卡的 meta 行是「关注 30.2W · 回贴 112.1W」，没有 ID/YEAR；用 --no-year 关掉 YEAR 断言
+    ap.add_argument('--no-year', action='store_true')
     ap.add_argument('--stat', default='关注')
+    ap.add_argument('--no-stat', action='store_true',
+                    help='第三行不是「关注/粉丝/获赞」（吧页是等级条）时跳过数据行检查')
     ap.add_argument('--pad', type=int, default=2, help='扫描窗口外扩像素（默认 2）')
+    ap.add_argument('--min-ink-px', type=int, default=2,
+                    help='一行至少几个墨迹像素才算（Latin 细笔画顶部可传 1）')
     args = ap.parse_args()
 
     root = ET.parse(args.xml).getroot()
@@ -82,9 +88,9 @@ def main() -> int:
         text = node.get('text') or ''
         if text == args.name:
             nodes.setdefault('name', parse_bounds(node.get('bounds')))
-        elif text.startswith(args.meta_prefix) and 'YEAR' in text:
+        elif text.startswith(args.meta_prefix) and (args.no_year or 'YEAR' in text):
             nodes.setdefault('meta', parse_bounds(node.get('bounds')))
-        elif text == args.stat:
+        elif not args.no_stat and text == args.stat:
             box = parse_bounds(node.get('bounds'))
             # 「关注」出现两次：取靠上的那个（数据行），按钮里的在更下面
             if box and ('stat' not in nodes or box[1] < nodes['stat'][1]):
@@ -95,10 +101,13 @@ def main() -> int:
             nodes['avatar'] = parse_bounds(node.get('bounds'))
             break
 
-    missing = [k for k in ('name', 'meta', 'stat', 'avatar') if k not in nodes]
+    # stat 行可选：吧页资料卡的第三行是等级条，没有独立的「关注」节点
+    required = ['name', 'meta', 'avatar']
+    missing = [k for k in required if k not in nodes]
     if missing:
         print(f'缺少节点：{missing}', file=sys.stderr)
         return 2
+    has_stat = 'stat' in nodes and not args.no_stat
 
     image = Image.open(args.shot).convert('RGB')
     ink = {}
@@ -106,29 +115,32 @@ def main() -> int:
     for key, box in nodes.items():
         if key == 'avatar':
             continue
-        found = ink_rows(image, box, pad=args.pad)
+        found = ink_rows(image, box, pad=args.pad, min_px=args.min_ink_px)
         if not found:
             print(f'{key} 的 bounds 内没找到墨迹', file=sys.stderr)
             return 2
         ink[key] = found
 
     gap1 = ink['meta'][0] - ink['name'][1] - 1
-    gap2 = ink['stat'][0] - ink['meta'][1] - 1
     avatar_top, avatar_bottom = nodes['avatar'][1], nodes['avatar'][3]
     name_top_delta = ink['name'][0] - avatar_top
-    stat_bottom_delta = avatar_bottom - ink['stat'][1]
-    print(f'节点 bounds      : name={nodes["name"]} meta={nodes["meta"]} stat={nodes["stat"]}')
-    print(f'墨迹行（首,末）   : name={ink["name"]} meta={ink["meta"]} stat={ink["stat"]}  (窗口外扩 {args.pad}px)')
-    print(f'name→id 墨迹间隙  : {gap1} px')
-    print(f'id→stat 墨迹间隙  : {gap2} px')
-    print(f'差值             : {abs(gap1 - gap2)} px')
+    print(f'节点 bounds      : name={nodes["name"]} meta={nodes["meta"]} stat={nodes.get("stat")}')
+    print(f'墨迹行（首,末）   : name={ink["name"]} meta={ink["meta"]} stat={ink.get("stat")}  (窗口外扩 {args.pad}px)')
+    print(f'name→meta 墨迹间隙 : {gap1} px')
     print(f'名字墨迹顶 - 头像顶 : {name_top_delta} px（要求 |Δ| ≤ 2）')
+    ok_top = abs(name_top_delta) <= 2
+    print(('[OK] ' if ok_top else '[FAIL] ') + '名字顶与头像顶平齐（±2px）')
+    if not has_stat:
+        print('（没有独立的「关注」数据行节点 → 跳过 id→stat 间隙与数据底检查）')
+        return 0 if ok_top else 1
+    gap2 = ink['stat'][0] - ink['meta'][1] - 1
+    stat_bottom_delta = avatar_bottom - ink['stat'][1]
+    print(f'meta→stat 墨迹间隙 : {gap2} px')
+    print(f'差值             : {abs(gap1 - gap2)} px')
     print(f'头像底 - 数据墨迹底 : {stat_bottom_delta} px（要求 |Δ| ≤ 2）')
     ok_gap = abs(gap1 - gap2) <= 2
-    ok_top = abs(name_top_delta) <= 2
     ok_bottom = abs(stat_bottom_delta) <= 2
     print(('[OK] ' if ok_gap else '[FAIL] ') + '两处视觉间隙差 ≤ 2px')
-    print(('[OK] ' if ok_top else '[FAIL] ') + '名字顶与头像顶平齐（±2px）')
     print(('[OK] ' if ok_bottom else '[FAIL] ') + '数据底与头像底平齐（±2px）')
     return 0 if (ok_gap and ok_top and ok_bottom) else 1
 
