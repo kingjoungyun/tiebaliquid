@@ -1,192 +1,188 @@
 package com.huanchengfly.tieba.post.ui.page.settings.about
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.ButtonDefaults
-import androidx.compose.material.MaterialTheme
+import androidx.compose.material.AlertDialog
+import androidx.compose.material.ExperimentalMaterialApi
+import androidx.compose.material.SnackbarHostState
 import androidx.compose.material.Text
 import androidx.compose.material.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import com.google.accompanist.drawablepainter.rememberDrawablePainter
 import com.huanchengfly.tieba.post.BuildConfig
 import com.huanchengfly.tieba.post.R
-import com.huanchengfly.tieba.post.toastShort
-import com.huanchengfly.tieba.post.ui.widgets.compose.BackNavigationIcon
-import com.huanchengfly.tieba.post.ui.widgets.compose.AppScaffold
-import com.huanchengfly.tieba.post.utils.appPreferences
+import com.huanchengfly.tieba.post.dataStore
+import com.huanchengfly.tieba.post.ui.common.prefs.PrefsLargeTitle
+import com.huanchengfly.tieba.post.ui.common.prefs.PrefsScreen
+import com.huanchengfly.tieba.post.ui.common.prefs.widgets.TextPref
+import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
+import com.huanchengfly.tieba.post.utils.UpdateChecker
 import com.huanchengfly.tieba.post.utils.launchUrl
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
-import com.huanchengfly.tieba.post.ui.common.prefs.PrefsBackButtonOverlay
-import androidx.compose.ui.unit.sp
-import com.huanchengfly.tieba.post.ui.common.prefs.PrefsGlasmioDefaults
-import com.huanchengfly.tieba.post.ui.common.theme.glass.HarmonyFontFamily
-import com.huanchengfly.tieba.post.ui.common.theme.glass.AppTokens
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
+/**
+ * 关于页（设置页风格）：在此致谢卡片 + 当前版本卡片。
+ *
+ * - 项目行：整行可点 → [launchUrl] 打开对应 GitHub（Custom Tabs / 外部浏览器）；
+ * - 字体行：不可点、也不画 chevron（仅署名，无跳转）；
+ * - 当前版本行：点一次检查更新（逻辑与设置页原「检查更新」行相同），
+ *   有新版弹对话框、否则 snackbar「已是最新」；
+ * - 设置页原来的「检查更新」行已删除，避免两个入口。
+ */
+@OptIn(ExperimentalMaterialApi::class)
 @Destination
 @Composable
 fun AboutPage(
     navigator: DestinationsNavigator,
 ) {
-    var lastClickTime by remember { mutableLongStateOf(0L) }
-    var clickCount by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var latestRelease by remember { mutableStateOf<UpdateChecker.Release?>(null) }
+    // PrefsScope 的 content lambda 不是 @Composable，标题字符串要先取出来
+    val groupThanks = stringResource(id = R.string.about_group_thanks)
+    val versionTitle = stringResource(id = R.string.about_current_version)
 
-    // 二级页范式：不再有 M2 顶栏，页面从状态栏下方起排，返回是左上角悬浮的玻璃圆钮
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            // 悬浮返回钮留位 + 大标题（与其它设置页同一套二级页范式）
-            Spacer(modifier = Modifier.height(PrefsGlasmioDefaults.BackButtonTopSpace))
-            Text(
-                text = stringResource(id = R.string.title_about),
-                fontSize = 34.sp,
-                lineHeight = 41.sp,
-                fontWeight = FontWeight(700),
-                fontFamily = HarmonyFontFamily,
-                color = AppTokens.text,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Box(
-                modifier = Modifier.weight(1f)
-            ) {
-                Column(modifier = Modifier.align(Alignment.Center)) {
-                    Image(
-                        painter = rememberDrawablePainter(
-                            drawable = LocalContext.current.getDrawable(
-                                R.mipmap.ic_launcher_new
+    fun checkUpdate() {
+        if (checkingUpdate) return
+        checkingUpdate = true
+        coroutineScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                UpdateChecker.fetchLatest()
+            }
+            checkingUpdate = false
+            result
+                .onSuccess { release ->
+                    if (UpdateChecker.isNewer(release.version)) {
+                        latestRelease = release
+                    } else {
+                        snackbarHostState.showSnackbar(
+                            context.getString(
+                                R.string.toast_already_latest,
+                                UpdateChecker.currentVersion(),
                             )
-                        ),
-                        contentDescription = null,
-                        modifier = Modifier.size(100.dp)
+                        )
+                    }
+                }
+                .onFailure {
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.toast_check_update_failed)
+                    )
+                }
+        }
+    }
+
+    ProvideNavigator(navigator = navigator) {
+        PrefsScreen(
+            dataStore = context.dataStore,
+            snackbarHostState = snackbarHostState,
+            modifier = Modifier.fillMaxSize(),
+            onBack = { navigator.navigateUp() },
+            title = stringResource(id = R.string.title_about),
+            header = { PrefsLargeTitle(text = stringResource(id = R.string.title_about)) },
+        ) {
+            prefsGroup(title = groupThanks) {
+                prefsItem {
+                    TextPref(
+                        title = stringResource(id = R.string.about_project_tieba_lite),
+                        onClick = {
+                            launchUrl(context, navigator, "https://github.com/zzc10086/TiebaLite")
+                        },
+                    )
+                }
+                prefsItem {
+                    TextPref(
+                        title = stringResource(id = R.string.about_project_flux_tie),
+                        onClick = {
+                            launchUrl(context, navigator, "https://github.com/makise2060/FluxTie")
+                        },
+                    )
+                }
+                prefsItem {
+                    TextPref(
+                        title = stringResource(id = R.string.about_project_glasmi_o),
+                        onClick = {
+                            launchUrl(context, navigator, "https://github.com/NEORUAA/Glasmio")
+                        },
+                    )
+                }
+                prefsItem {
+                    TextPref(
+                        title = stringResource(id = R.string.about_project_phosphor_icons),
+                        onClick = {
+                            launchUrl(context, navigator, "https://github.com/phosphor-icons/core")
+                        },
+                    )
+                }
+                prefsItem {
+                    // 字体只署名、不跳转：不可点 + 不画 chevron，但字色保持正常
+                    TextPref(
+                        title = stringResource(id = R.string.about_font_harmony_sans),
+                        enabled = true,
+                        darkenOnDisable = false,
+                        showChevron = false,
                     )
                 }
             }
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.fillMaxWidth(0.5f)
-            ) {
-                val context = LocalContext.current
-                Text(
-                    text = stringResource(id = R.string.title_thanks),
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    color = AppTokens.text,
-                    modifier = Modifier.fillMaxWidth()
+            // 当前版本：独立卡片（无组标题），点击 = 检查更新
+            prefsItem {
+                TextPref(
+                    title = versionTitle,
+                    trailingValue = BuildConfig.VERSION_NAME,
+                    enabled = !checkingUpdate,
+                    onClick = { checkUpdate() },
                 )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = stringResource(id = R.string.tip_thanks),
-                    style = MaterialTheme.typography.caption,
-                    textAlign = TextAlign.Center,
-                    color = AppTokens.textSecondary,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                ThanksLink(text = stringResource(id = R.string.thanks_tieba_lite)) {
-                    launchUrl(context, navigator, "https://github.com/zzc10086/TiebaLite")
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                ThanksLink(text = stringResource(id = R.string.thanks_flux_tie)) {
-                    launchUrl(context, navigator, "https://github.com/makise2060/FluxTie")
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                // 字体声明：HarmonyOS Sans 允许免费商用，但要求在使用处署名。
-                Text(
-                    text = stringResource(id = R.string.thanks_harmony_sans),
-                    style = MaterialTheme.typography.caption,
-                    textAlign = TextAlign.Center,
-                    color = AppTokens.textSecondary,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = stringResource(id = R.string.tip_about, BuildConfig.VERSION_NAME),
-                    style = MaterialTheme.typography.caption,
-                    color = AppTokens.textSecondary,
-                    modifier = Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
+            }
+        }
+
+        // 有新版：弹玻璃风格对话框（显示版本号，「前往下载」打开发布页）
+        latestRelease?.let { release ->
+            AlertDialog(
+                onDismissRequest = { latestRelease = null },
+                title = { Text(text = stringResource(id = R.string.title_update_available)) },
+                text = {
+                    Text(
+                        text = stringResource(
+                            id = R.string.summary_update_available,
+                            release.version,
+                            UpdateChecker.currentVersion(),
+                        )
+                    )
+                },
+                confirmButton = {
+                    TextButton(
                         onClick = {
-                            val currentTime = System.currentTimeMillis()
-                            if (currentTime - lastClickTime < 500) {
-                                clickCount++
-                            } else {
-                                clickCount = 1
-                            }
-                            lastClickTime = currentTime
-                            if (clickCount >= 7) {
-                                clickCount = 0
-                                context.appPreferences.showExperimentalFeatures =
-                                    !context.appPreferences.showExperimentalFeatures
-                                if (context.appPreferences.showExperimentalFeatures) {
-                                    context.toastShort(R.string.toast_experimental_features_enabled)
-                                } else {
-                                    context.toastShort(R.string.toast_experimental_features_disabled)
-                                }
+                            latestRelease = null
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(release.htmlUrl))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
                             }
                         }
-                    )
-                )
-            }
-            Spacer(modifier = Modifier.height(48.dp))
+                    ) {
+                        Text(text = stringResource(id = R.string.btn_update_now))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { latestRelease = null }) {
+                        Text(text = stringResource(id = R.string.button_cancel))
+                    }
+                },
+            )
         }
-        PrefsBackButtonOverlay(onBack = { navigator.navigateUp() })
-    }
-}
-
-@Composable
-private fun ThanksLink(
-    text: String,
-    onClick: () -> Unit,
-) {
-    TextButton(
-        shape = RoundedCornerShape(100),
-        colors = ButtonDefaults.textButtonColors(
-            backgroundColor = AppTokens.text.copy(
-                alpha = 0.1f
-            ),
-            contentColor = AppTokens.text
-        ),
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Text(
-            text = text,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(vertical = 4.dp)
-        )
     }
 }

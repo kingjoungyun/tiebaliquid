@@ -520,6 +520,14 @@
     <string name="thanks_tieba_lite">贴吧 Lite（TiebaLite）</string>
     <string name="thanks_flux_tie">FluxTie</string>
     <string name="thanks_harmony_sans">字体：HarmonyOS Sans SC（华为鸿蒙字体，免费商用）</string>
+    <!-- 关于页（设置页风格） -->
+    <string name="about_group_thanks">在此致谢</string>
+    <string name="about_project_tieba_lite">TiebaLite</string>
+    <string name="about_project_flux_tie">FluxTie</string>
+    <string name="about_project_glasmi_o">GlasmiO</string>
+    <string name="about_project_phosphor_icons">Phosphor Icons</string>
+    <string name="about_font_harmony_sans">鸿蒙字体（HarmonyOS Sans SC）</string>
+    <string name="about_current_version">当前版本</string>
     <string name="summary_now_account">已登录账号 %s</string>
     <string name="summary_not_logged_in">未登录，点击登录</string>
     <!--
