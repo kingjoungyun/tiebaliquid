@@ -20,6 +20,22 @@
 
 ## P2
 
+### P2-02 用户页顶栏仍是「固定 topBar + 折叠占位」，未对齐吧页 v2
+
+- 页面：用户页（`UserProfilePage` 的 **Normal（手机）变体**；Expanded/宽屏保持原样，不适配）
+- 现状（2026-11-29 截图 `profile_card_normal_light.png`）：`AppScaffold` + 固定 `topBar`（`statusBarsPadding`），
+  卡片上方留出几十 dp 空白；中央用户名胶囊没有「卡片滚出视口才出现」的联动；分区行（帖子/回复/关注吧）
+  + 关注胶囊不随内容滚走。
+- 期望（吧页 §29.6 v2 同款）：
+  1. `GlassPage` overlay 顶栏（返回 + 中心用户名胶囊 + ⋯），**不再占一行高度**；
+  2. 内容 edge-to-edge，`contentPadding.top` 用 `GlassPageInsets`，不手算；
+  3. 卡片上方留白 **12dp**；
+  4. 中心胶囊 = 用户名，卡片滚出后浮现；
+  5. 分区行 + 关注胶囊在卡片下方、随内容滚走（不吸顶）；
+  6. 无 dock。
+- 状态：**未开始**。2026-11-29 本轮先完成资料卡修复（`66b3c89` / `c9d1c7d`），时间不够，
+  下一轮接这条；涉及 `UserProfilePage` 的 Normal 内容骨架 + `UserPostPage` 的滚动联动。
+
 ### P2-01 楼中楼「来自」后面没有 IP（pb/floor 响应里就没有这个字段）
 
 > **处理：已按方案 C 处理（`660ab32`）**：IP 为空白时不拼「来自」，只留时间/楼层；
