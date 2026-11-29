@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.huanchengfly.tieba.post.R
@@ -177,6 +178,7 @@ private fun ThreadList(
     onOriginThreadClicked: (OriginThreadInfo) -> Unit = {},
     onUserClicked: (User) -> Unit = {},
     forumNameFallback: String? = null,
+    bottomInset: Dp = 0.dp,
 ) {
     val windowSizeClass = LocalWindowSizeClass.current
     val itemFraction = when (windowSizeClass.widthSizeClass) {
@@ -192,7 +194,7 @@ private fun ThreadList(
             start = 16.dp,
             end = 16.dp,
             top = 10.dp,
-            bottom = navigationBarBottom + 16.dp,
+            bottom = navigationBarBottom + 16.dp + bottomInset,
         ),
         verticalArrangement = Arrangement.spacedBy(com.huanchengfly.tieba.post.ui.page.main.home.PostCardTokens.CardGap),
     ) {
@@ -273,7 +275,9 @@ fun ForumThreadListPage(
     forumName: String,
     isGood: Boolean = false,
     viewModel: ForumThreadListViewModel = if (isGood) pageViewModel<GoodThreadListViewModel>() else pageViewModel<LatestThreadListViewModel>(),
-    lazyListState: LazyListState = rememberLazyListState()
+    lazyListState: LazyListState = rememberLazyListState(),
+    /** 底部额外留白（吧页常驻搜索胶囊等），列表自己已经加了 navigationBars。 */
+    bottomInset: Dp = 0.dp,
 ) {
     val context = LocalContext.current
     val navigator = LocalNavigator.current
@@ -441,6 +445,7 @@ fun ForumThreadListPage(
                     onUserClicked = {
                         navigator.navigate(UserProfilePageDestination(it.id))
                     },
+                    bottomInset = bottomInset,
                 )
             }
         }

@@ -1,6 +1,5 @@
 package com.huanchengfly.tieba.post.ui.page.forum
 
-import com.huanchengfly.tieba.post.ui.common.icons.PhosphorIcons
 
 import android.content.Context
 import android.content.Intent
@@ -24,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -36,7 +34,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.ButtonDefaults
 import androidx.compose.material.DropdownMenuItem
 import androidx.compose.material.ExperimentalMaterialApi
-import androidx.compose.material.FloatingActionButton
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.LinearProgressIndicator
@@ -46,10 +43,7 @@ import androidx.compose.material.Tab
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.VerticalAlignTop
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -111,6 +105,7 @@ import io.github.neoruaa.glasmio.core.GlasmioTheme
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumDetailPageDestination
+import com.huanchengfly.tieba.post.ui.page.destinations.ForumSearchPostPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.HotTopicListPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ReplyPageDestination
 import com.huanchengfly.tieba.post.ui.page.forum.generaltablist.GeneralTabListPage
@@ -683,81 +678,31 @@ fun ForumPage(
             snackbarHost = {
                 GlassSnackbarHost(hostState = snackbarHostState)
             },
-            floating = {
-                if (context.appPreferences.forumFabFunction != "hide"
-                    && !(context.appPreferences.forumFabFunction == "post"
-                        && context.appPreferences.safeMode)
-                ) {
-                    FloatingActionButton(
-                        onClick = {
-                            when (context.appPreferences.forumFabFunction) {
-                                "refresh" -> {
-                                    coroutineScope.launch {
-                                        if (currentPage >= 2) {
-                                            emitGlobalEvent(GeneralTabListUiEvent.BackToTop)
-                                            emitGlobalEvent(GeneralTabListUiEvent.Refresh())
-                                        } else {
-                                            emitGlobalEventSuspend(
-                                                ForumThreadListUiEvent.BackToTop(
-                                                    currentPage == 1
-                                                )
-                                            )
-                                            emitGlobalEventSuspend(
-                                                ForumThreadListUiEvent.Refresh(
-                                                    currentPage == 1,
-                                                    getSortType(
-                                                        context,
-                                                        forumName
-                                                    )
-                                                )
-                                            )
-                                        }
-                                    }
-                                }
-
-                                "back_to_top" -> {
-                                    coroutineScope.launch {
-                                        if (currentPage >= 2) {
-                                            emitGlobalEvent(GeneralTabListUiEvent.BackToTop)
-                                        } else {
-                                            emitGlobalEvent(
-                                                ForumThreadListUiEvent.BackToTop(
-                                                    currentPage == 1
-                                                )
-                                            )
-                                        }
-                                    }
-                                }
-
-                                else -> {
-                                    if (context.appPreferences.safeMode) {
-                                        return@FloatingActionButton
-                                    }
-                                    coroutineScope.launch {
-                                        emitGlobalEvent(
-                                            ForumThreadListUiEvent.AddThread(forumName)
-                                        )
-                                    }
-                                }
+            bottomBar = {
+                // §29.6：底部常驻搜索胶囊（原右下 FAB 并进右侧加号）。
+                // 放在 GlassPage 的 bottomBar（overlay 层）：不随内容滚动、玻璃采到真实列表。
+                ForumSearchBar(
+                    onSearchClick = {
+                        val forumId = forumInfo?.get { id }
+                        if (forumId != null) {
+                            navigator.navigate(
+                                ForumSearchPostPageDestination(forumName, forumId)
+                            )
+                        }
+                    },
+                    onPostClick = {
+                        // 安全模式：写操作被拦截，给出明确提示（不要像旧 FAB 那样静默 return）。
+                        if (context.appPreferences.safeMode) {
+                            context.toastShort(R.string.error_safe_mode_blocked)
+                        } else {
+                            coroutineScope.launch {
+                                emitGlobalEvent(
+                                    ForumThreadListUiEvent.AddThread(forumName)
+                                )
                             }
-                        },
-                        backgroundColor = AppTokens.windowBackground,
-                        contentColor = AppTokens.primary,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .navigationBarsPadding()
-                            .padding(end = 16.dp, bottom = 16.dp),
-                    ) {
-                        Icon(
-                            imageVector = when (context.appPreferences.forumFabFunction) {
-                                "refresh" -> PhosphorIcons["arrow-clockwise"] ?: Icons.Rounded.Refresh
-                                "back_to_top" -> PhosphorIcons["arrow-line-up"] ?: Icons.Rounded.VerticalAlignTop
-                                else -> PhosphorIcons["plus"] ?: Icons.Rounded.Add
-                            },
-                            contentDescription = null
-                        )
-                    }
-                }
+                        }
+                    },
+                )
             },
         ) { contentPadding ->
             val topInset = contentPadding.calculateTopPadding()
@@ -1134,7 +1079,9 @@ fun ForumPage(
                                             forumId = forumInfo!!.get { id },
                                             forumName = forumInfo!!.get { name },
                                             isGood = pageIndex == 1,
-                                            lazyListState = if (pageIndex == 0) latestListState else goodListState
+                                            lazyListState = if (pageIndex == 0) latestListState else goodListState,
+                                            // 底部常驻搜索胶囊会压住列表底：让最后一条能滚到它上方。
+                                            bottomInset = ForumSearchBarInset,
                                         )
                                         else -> {
                                             val tabIndex = pageIndex - 2
@@ -1144,6 +1091,7 @@ fun ForumPage(
                                                     forumName = forumInfo!!.get { name },
                                                     navTabInfo = generalTabs[tabIndex],
                                                     viewModel = pageViewModel(key = "general_tab_$tabIndex"),
+                                                    bottomInset = ForumSearchBarInset,
                                                 )
                                             }
                                         }

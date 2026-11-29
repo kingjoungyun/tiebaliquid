@@ -556,6 +556,8 @@
     <string name="snackbar_agree_fail">点赞失败(%1$d)：%2$s</string>
     <string name="button_signed_in">已签%d天</string>
     <string name="btn_search_in_forum">吧内搜索</string>
+    <!-- 吧页底部常驻搜索胶囊的占位文案（v1.9.3 §29.6） -->
+    <string name="hint_search_forum">搜索本吧</string>
     <string name="btn_more">更多选项</string>
     <string name="launcher_not_support_pin_shortcut">启动器不支持创建快捷方式</string>
     <string name="load_shortcut_icon_fail">加载图标失败</string>

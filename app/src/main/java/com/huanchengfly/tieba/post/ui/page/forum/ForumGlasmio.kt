@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -15,9 +17,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
+import androidx.compose.material.LocalContentColor
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -315,5 +322,111 @@ private fun ForumActionPill(
             color = AppTokens.onAccent,
             maxLines = 1,
         )
+    }
+}
+
+/** 底部常驻搜索胶囊的高度（§29.6：44dp）。 */
+val ForumSearchBarHeight = 44.dp
+
+/** 搜索胶囊与底部导航栏之间的间距。 */
+val ForumSearchBarBottomGap = 8.dp
+
+/**
+ * 列表底部需要额外留出的高度（胶囊 + 与导航栏的间距）。
+ *
+ * 列表自己已经加了 `navigationBars`，所以这里**不含**导航栏，避免重复留白。
+ */
+val ForumSearchBarInset = ForumSearchBarHeight + ForumSearchBarBottomGap
+
+/** 胶囊里占位文字 / 搜索图标的次级色系数（玻璃表面内取自适应前景色后再压暗）。 */
+private const val ForumSearchSecondaryAlpha = 0.62f
+
+/**
+ * 吧页底部常驻搜索胶囊（v1.9.3 §29.6）。
+ *
+ * ```
+ * ╭──────────────────────────────────────╮
+ * │ 🔍  搜索本吧                        ＋│
+ * ╰──────────────────────────────────────╯
+ * ```
+ *
+ * - 高 44dp、全圆（radius 22dp）、左右 16dp、离底部 = `navigationBars` + 8dp；
+ * - 左：20dp 搜索图标 + 15sp「搜索本吧」占位（都取玻璃表面自适应色的次级档）；
+ * - 右：20dp 加号（主文字色），点击 = 发帖；加号**只占右侧 44dp**，
+ *   胶囊主体（左边一大块）点击才是吧内搜索；
+ * - 常驻：由 `GlassPage(bottomBar = …)` 放在 overlay 层，不随内容滚动，
+ *   列表用 [ForumSearchBarInset] 留出底部空间，最后一条能滚到胶囊上方。
+ */
+@Composable
+fun ForumSearchBar(
+    onSearchClick: () -> Unit,
+    onPostClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            // insets：这里属于【底栏自身】，勿改（见 docs/INSETS-WHITELIST.md）
+            .navigationBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, bottom = ForumSearchBarBottomGap),
+    ) {
+        GlassSurface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(ForumSearchBarHeight),
+            shape = RoundedCornerShape(ForumSearchBarHeight / 2),
+        ) {
+            // 玻璃表面内部取自适应前景色：固定色在深色/图片背景上会变成「深底深字」。
+            val contentColor = LocalContentColor.current
+            val secondaryColor = contentColor.copy(alpha = ForumSearchSecondaryAlpha)
+            val postDescription = stringResource(id = R.string.btn_post)
+
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // 主体（非加号区域）→ 吧内搜索。
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .debounceClickable(onClick = onSearchClick)
+                        .padding(start = 16.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = PhosphorIcons["magnifying-glass"] ?: Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = secondaryColor,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = stringResource(id = R.string.hint_search_forum),
+                        fontSize = 15.sp,
+                        color = secondaryColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                // 加号 → 发帖（右侧 44dp 的独立点击区，不与搜索区重叠）。
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .width(ForumSearchBarHeight)
+                        .semantics { contentDescription = postDescription }
+                        .debounceClickable(onClick = onPostClick),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = PhosphorIcons["plus"] ?: Icons.Rounded.Add,
+                        contentDescription = null,
+                        tint = contentColor,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
     }
 }
