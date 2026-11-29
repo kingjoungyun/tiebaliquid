@@ -1,29 +1,28 @@
 package com.huanchengfly.tieba.post.ui.page.forum
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,114 +39,119 @@ import androidx.compose.ui.unit.sp
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.api.models.protos.frsPage.ForumInfo
 import com.huanchengfly.tieba.post.arch.ImmutableHolder
-import com.huanchengfly.tieba.post.ui.common.theme.glass.HarmonyTextProvider
-import com.huanchengfly.tieba.post.ui.common.theme.glass.LiquidGlassTheme
+import com.huanchengfly.tieba.post.ui.common.icons.PhosphorIcons
+import com.huanchengfly.tieba.post.ui.common.theme.glass.AppTokens
+import com.huanchengfly.tieba.post.ui.widgets.compose.AnchorMenu
 import com.huanchengfly.tieba.post.ui.widgets.compose.Avatar
-import com.huanchengfly.tieba.post.ui.widgets.compose.ClickMenu
 import com.huanchengfly.tieba.post.ui.widgets.compose.MenuScope
-import com.huanchengfly.tieba.post.ui.common.theme.glass.GlassCircleSurface
-import com.huanchengfly.tieba.post.ui.common.theme.glass.GlassIconButton
-import com.huanchengfly.tieba.post.ui.common.theme.glass.GlassPageHost
-import com.huanchengfly.tieba.post.ui.common.theme.glass.GlassOverlayPage
-import com.huanchengfly.tieba.post.ui.common.theme.glass.useOverlayTopBarHost
-import com.huanchengfly.tieba.post.ui.common.theme.glass.GlassTokens
+import com.huanchengfly.tieba.post.ui.widgets.compose.ProvideContentColor
 import com.huanchengfly.tieba.post.ui.widgets.compose.debounceClickable
+import com.huanchengfly.tieba.post.ui.widgets.compose.rememberMenuState
 import com.huanchengfly.tieba.post.utils.StringUtil.getShortNumString
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.IosTypography
+import io.github.neoruaa.glasmio.glass.GlassSurface
 import io.github.neoruaa.glasmio.glass.render.backdrops.emptyBackdrop
 import io.github.neoruaa.glasmio.ui.GlasmioCard
+import io.github.neoruaa.glasmio.ui.GlasmioIconButton
 import kotlin.math.max
-import androidx.compose.foundation.clickable
-import androidx.compose.runtime.mutableStateOf
-import com.huanchengfly.tieba.post.ui.widgets.compose.AnchorMenu
-import com.huanchengfly.tieba.post.ui.common.icons.PhosphorIcons
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import com.huanchengfly.tieba.post.ui.widgets.compose.rememberMenuState
-import com.huanchengfly.tieba.post.ui.common.theme.glass.AppTokens
 
 /**
- * 吧页的 Glasmio 皮肤（`ForumPageUiStyle.GLASMIO`）。
+ * 吧页的玻璃组件（v1.9.3 §29.6 吧页布局 v2）。
  *
- * 版式照「我的」页：
+ * 页面外壳已经交给统一的 `GlassPage`（自带 LiquidGlassTheme / 双层 backdrop host / overlay 顶栏），
+ * 这个文件只留三块「吧页专属」的控件：
  *
  * ```
- *  (←)                                        (⋯)      ← 悬浮按钮，压在列表上
- *  吧名                                               ← 大标题 34/41 w700（随列表收起）
- *  ┌────────────────────────────────────┐
- *  │ (56) 关注 12.3万 · 帖子 8.2万  [关注/签到] │     ← 26dp 实色 GlasmioCard
- *  │      等级 8 · 距升级还差 120                    │
- *  └────────────────────────────────────┘
- *  最新 | 精品 | 分类                                 ← tab 15sp，选中 w600
- *  ┌───────────────┐
- *  │ 推特式 PostCard │                                ← 16dp 页边 / 10dp 卡距
- *  └───────────────┘
+ *  (←)                     (⋯)        ← GlassPage overlay 顶栏，中央初始为空
+ *  ┌────────────────────────────┐
+ *  │ deepseek吧                 │      ← 大标题在卡片内第一行（34sp）
+ *  │ 🐳 关注 30.2W · 回贴 112.1W │
+ *  │ ▰▰▰▰ LV8 ModelV1（已关注时）│
+ *  └────────────────────────────┘
+ *  〔最新〕〔其他分区▾〕〔置顶〕〔关注〕  ← 随内容滚走（阶段 3 会重做这一行）
  * ```
  *
- * 这里只放「壳」：皮肤、大标题、吧头卡片、悬浮按钮条。页面逻辑（事件、弹窗、下拉刷新、FAB、
- * 分页器、tab 菜单）仍然在 `ForumPage` 里，两条风格分支共用同一份。
+ * 旧版这里还有 `ForumPageSkin`（整页录制 + 自拼 overlay）与 `ForumTopBar`（自己画返回/搜索/⋯），
+ * 阶段 1 全部删掉：顶栏只由 `GlassPage` 提供，页面不再自己算 insets，也不再自建 backdrop host。
+ */
+
+/**
+ * 顶栏中央的吧名胶囊（收起后出现）。
+ *
+ * 与帖子页的 `ThreadForumCapsule` 同款：44dp 高、胶囊 shape、13sp SemiBold、左右 13dp、
+ * 最大 220dp。区别只是这里没有点击行为——它只是「大标题滚走后的替身」。
  */
 @Composable
-fun ForumPageSkin(enabled: Boolean, content: @Composable () -> Unit) {
-    if (!enabled) {
-        content()
-        return
+fun ForumNameCapsule(
+    name: String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = GlasmioTheme.colors
+    GlassSurface(
+        modifier = modifier
+            .height(44.dp)
+            .widthIn(max = 220.dp)
+            .wrapContentWidth(),
+        shape = RoundedCornerShape(22.dp),
+    ) {
+        Text(
+            text = name,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.content,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 13.dp),
+        )
     }
-    LiquidGlassTheme(accent = AppTokens.primary) {
-        HarmonyTextProvider {
-            // 页级 backdrop host：本页的玻璃弹层（⋯ 菜单等）要采到「这一页的真实内容」。
-            // 页面内容进 sampledContent（被录进 LayerBackdrop）；页面里的玻璃控件（顶栏圆钮）
-            // 会自动走「自带纯色小 host」那一支，不会自己采样自己。
-            if (useOverlayTopBarHost(GlassOverlayPage.FORUM)) {
-                // P2 试点：页面自己在内部用双层 host（列表 → sampledContent、顶栏 → overlayContent），
-                // 这里只提供底色与主题，不再多包一层整页录制。
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(GlasmioTheme.colors.groupedBackground),
-                ) {
-                    content()
-                }
-            } else {
-                GlassPageHost(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(GlasmioTheme.colors.groupedBackground),
-                ) {
-                    content()
-                }
+}
+
+/**
+ * 顶栏右侧的 ⋯ 锚点菜单（`GlassPage` 的 actions 槽）。
+ *
+ * 与帖子页 `ThreadTopBarMenu` 同款（Glasmio 玻璃圆钮 + `AnchorMenu`，菜单从触发器长出来）；
+ * 菜单宽度沿用吧页原来的 240dp（帖子页是 330dp，条目更多）。
+ */
+@Composable
+fun ForumTopBarMenu(
+    menuContent: @Composable MenuScope.() -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val colors = GlasmioTheme.colors
+    AnchorMenu(
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+        menuWidth = 240.dp,
+        anchor = { onClick ->
+            // 与帖子页一致：锚点直接是 Glasmio 的玻璃圆钮（不要在外层再包 host，
+            // 否则 Glasmio 量到的锚点矩形不是这颗按钮，菜单形变会从错误的位置长出来）。
+            GlasmioIconButton(onClick = onClick) {
+                Icon(
+                    imageVector = (PhosphorIcons["dots-three-vertical"] ?: Icons.Rounded.MoreVert),
+                    contentDescription = stringResource(id = R.string.btn_more),
+                    tint = colors.content,
+                    modifier = Modifier.size(20.dp),
+                )
             }
+        },
+    ) {
+        val dismissState = rememberMenuState()
+        val scope = remember(dismissState) {
+            MenuScope(dismissState, onDismiss = { expanded = false })
+        }
+        ProvideContentColor(color = colors.content) {
+            scope.menuContent()
         }
     }
 }
 
 /**
- * 大标题（吧名）：34/41 w700，一行省略。
- *
- * 直接吃 `IosTypography.largeTitle`（Glasmio 的 Dynamic Type 表，字族是鸿蒙），
- * 与「我的」页的 `PrefsLargeTitle` 同一档字号 / 行高 / 字重。
- */
-@Composable
-fun ForumLargeTitle(text: String) {
-    Text(
-        text = text,
-        style = IosTypography.largeTitle,
-        color = GlasmioTheme.colors.content,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 4.dp),
-    )
-}
-
-/**
- * 吧头卡片：26dp 实色卡 + 56dp 圆头像 + 一行统计 + （已关注时）等级进度 + 关注/签到按钮。
+ * 吧头卡片：第一行吧名（34sp），第二行 头像 + 统计（+ 关注 / 签到），第三行（已关注时）等级。
  *
  * 整卡可点 → 吧资料页（沿用旧版 `onOpenForumInfo`）。
- * `GlasmioCard` 的 `backdrop` 显式给 `emptyBackdrop()`：这个页面不在 `GlasmioBackdropHost` 里，
- * 让默认值去读 `LocalGlassBackdrop` 会直接抛异常（同 `PostCard` 的处理）。
+ * `GlasmioCard` 的 `backdrop` 显式给 `emptyBackdrop()`：这个卡片是实色材质，不需要采样；
+ * 让默认值去读 `LocalGlassBackdrop` 在录制层里会变成「自己采样自己」（同 `PostCard` 的处理）。
  */
 @Composable
 fun GlasmioForumHeaderCard(
@@ -166,38 +170,51 @@ fun GlasmioForumHeaderCard(
         backdrop = backdrop,
         onClick = onOpenForumInfo,
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(horizontal = 16.dp, vertical = 16.dp),
         ) {
-            Avatar(
-                data = forum.avatar,
-                size = 56.dp,
-                contentDescription = null,
+            // 大标题搬进卡片第一行：滚动时它随卡片一起收走，收起后由顶栏的吧名胶囊接替。
+            Text(
+                text = stringResource(id = R.string.title_forum, forum.name),
+                style = IosTypography.largeTitle,
+                color = colors.content,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            Spacer(modifier = Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Avatar(
+                    data = forum.avatar,
+                    size = 36.dp,
+                    contentDescription = null,
+                )
+                Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = forumStatsText(forum, colors.secondaryContent, colors.content),
                     style = IosTypography.footnote,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
-                if (forum.is_like == 1) {
-                    Spacer(modifier = Modifier.height(7.dp))
-                    ForumLevelProgress(forum = forum)
+                if (showAction) {
+                    Spacer(modifier = Modifier.width(10.dp))
+                    ForumActionPill(
+                        text = forumActionLabel(forum),
+                        enabled = (forum.is_like != 1) ||
+                            (forum.sign_in_info?.user_info?.is_sign_in != 1),
+                        onClick = onBtnClick,
+                    )
                 }
             }
-            if (showAction) {
-                Spacer(modifier = Modifier.width(10.dp))
-                ForumActionPill(
-                    text = forumActionLabel(forum),
-                    enabled = (forum.is_like != 1) ||
-                        (forum.sign_in_info?.user_info?.is_sign_in != 1),
-                    onClick = onBtnClick,
-                )
+            // 三态等级行（已关注 / 已登录未关注 / 未登录）在阶段 3 收口；这里先保留「已关注」那一种。
+            if (forum.is_like == 1) {
+                Spacer(modifier = Modifier.height(10.dp))
+                ForumLevelProgress(forum = forum)
             }
         }
     }
@@ -300,85 +317,3 @@ private fun ForumActionPill(
         )
     }
 }
-
-/**
- * 吧页的「顶栏」：透明底 + 状态栏内边距 + 48dp 高的一行按钮（返回 / 吧内搜索 / ⋯）。
- *
- * 没有标题、没有背景、没有分割线——视觉上就是「无顶栏 + 两个悬浮按钮」，
- * 但仍占 48dp 高度，所以列表不会钻到按钮下面（也就不用做遮罩/避让）。
- *
- * 按钮统一走 [GlassIconButton] / [GlassCircleSurface]（全 App 一套悬浮玻璃钮）：
- * 本页内容在 Activity 级 host 的录制层里（采样不安全），组件会自动为按钮自带一个纯色小 host，
- * 所以这里是**真 Glasmio 材质**，不再需要「实色 + 1dp 描边」的临时方案。
- */
-@Composable
-fun ForumTopBar(
-    showSearch: Boolean,
-    menuContent: @Composable MenuScope.() -> Unit,
-    onBack: () -> Unit,
-    onSearch: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            // insets：这里属于【顶栏/悬浮控件自身】，勿改（见 docs/INSETS-WHITELIST.md）
-            .statusBarsPadding()
-            .height(48.dp)
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        GlassIconButton(
-            onClick = onBack,
-            icon = Icons.AutoMirrored.Rounded.ArrowBack,
-            contentDescription = stringResource(id = R.string.button_back),
-            size = GlassTokens.Spacing.topBarActionSize,
-            iconSize = GlassTokens.Spacing.topBarActionIconSize,
-        )
-        Spacer(modifier = Modifier.weight(1f))
-        if (showSearch) {
-            GlassIconButton(
-                onClick = onSearch,
-                icon = PhosphorIcons["magnifying-glass"] ?: Icons.Rounded.Search,
-                contentDescription = stringResource(id = R.string.btn_search_in_forum),
-                size = GlassTokens.Spacing.topBarActionSize,
-                iconSize = GlassTokens.Spacing.topBarActionIconSize,
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-        }
-        // B：锚点式菜单 —— `GlassCircleSurface` 外观不变，外面套一层可点击 Box 作为 Glasmio 的
-        // anchor，由它测量并做「从小圆钮长成菜单」的 source transfer。
-        var forumMenuExpanded by remember { mutableStateOf(false) }
-        AnchorMenu(
-            expanded = forumMenuExpanded,
-            onExpandedChange = { forumMenuExpanded = it },
-            menuWidth = 240.dp,
-            anchor = { onClick ->
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable(onClick = onClick),
-                ) {
-                    GlassCircleSurface(
-                        size = GlassTokens.Spacing.topBarActionSize,
-                    ) { tint ->
-                        Icon(
-                            imageVector = (PhosphorIcons["dots-three-vertical"] ?: Icons.Rounded.MoreVert),
-                            contentDescription = stringResource(id = R.string.btn_more),
-                            tint = tint,
-                            modifier = Modifier.size(GlassTokens.Spacing.topBarActionIconSize),
-                        )
-                    }
-                }
-            },
-        ) {
-            // MenuScope.dismiss() 既要清自己的 expanded，也要关掉我们的 AnchorMenu。
-            val dismissState = rememberMenuState()
-            val scope = remember(dismissState) {
-                MenuScope(dismissState, onDismiss = { forumMenuExpanded = false })
-            }
-            scope.menuContent()
-        }
-    }
-}
-
-// ForumCircleButton / ForumCircleSurface 已删除：统一走 ui/common/theme/glass/GlassIconButton.kt

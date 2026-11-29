@@ -7,6 +7,10 @@ import android.content.Intent
 import android.graphics.Typeface
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +41,7 @@ import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.LinearProgressIndicator
 import androidx.compose.material.MaterialTheme
+import androidx.compose.material.SnackbarHostState
 import androidx.compose.material.Tab
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
@@ -44,9 +49,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VerticalAlignTop
-import androidx.compose.material.rememberScaffoldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -70,7 +73,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -78,7 +83,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -107,7 +111,6 @@ import io.github.neoruaa.glasmio.core.GlasmioTheme
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.ForumDetailPageDestination
-import com.huanchengfly.tieba.post.ui.page.destinations.ForumSearchPostPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.HotTopicListPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.ReplyPageDestination
 import com.huanchengfly.tieba.post.ui.page.forum.generaltablist.GeneralTabListPage
@@ -124,14 +127,11 @@ import com.huanchengfly.tieba.post.ui.page.main.home.PostCardPlaceholder
 import com.huanchengfly.tieba.post.ui.widgets.compose.LazyLoad
 import com.huanchengfly.tieba.post.ui.widgets.compose.LazyLoadHorizontalPager
 import com.huanchengfly.tieba.post.ui.widgets.compose.MenuScope
-import com.huanchengfly.tieba.post.ui.common.theme.glass.LiquidGlassBackdropHost
-import com.huanchengfly.tieba.post.ui.common.theme.glass.GlassOverlayPage
-import com.huanchengfly.tieba.post.ui.common.theme.glass.useOverlayTopBarHost
-import com.huanchengfly.tieba.post.ui.widgets.compose.AppScaffold
+import com.huanchengfly.tieba.post.ui.common.theme.glass.GlassPage
+import com.huanchengfly.tieba.post.ui.common.components.glass.GlassSnackbarHost
 import com.huanchengfly.tieba.post.ui.widgets.compose.PullToRefreshLayout
 import androidx.compose.material.ScrollableTabRow
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
-import com.huanchengfly.tieba.post.ui.widgets.compose.Toolbar
 import com.huanchengfly.tieba.post.ui.widgets.compose.debounceClickable
 import com.huanchengfly.tieba.post.ui.widgets.compose.picker.ListSinglePicker
 import com.huanchengfly.tieba.post.ui.widgets.compose.rememberDialogState
@@ -151,7 +151,6 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
-import kotlin.math.absoluteValue
 import kotlin.math.max
 import kotlin.math.min
 import com.huanchengfly.tieba.post.ui.common.theme.glass.AppTokens
@@ -160,7 +159,6 @@ import com.huanchengfly.tieba.post.ui.common.components.glass.GlassScrollableTab
 import com.huanchengfly.tieba.post.ui.common.components.glass.GlassTabLabel
 import com.huanchengfly.tieba.post.ui.common.components.glass.GlassTabMenu
 import com.huanchengfly.tieba.post.ui.common.components.glass.useGlassComponent
-import com.huanchengfly.tieba.post.ui.common.theme.glass.GlassPageInsets
 
 
 private val LoadDistance = 70.dp
@@ -397,8 +395,7 @@ fun ForumPage(
         viewModel.initialized = true
     }
 
-    val scaffoldState = rememberScaffoldState()
-    val snackbarHostState = scaffoldState.snackbarHostState
+    val snackbarHostState = remember { SnackbarHostState() }
     viewModel.onEvent<ForumUiEvent.SignIn.Success> {
         snackbarHostState.showSnackbar(
             message = context.getString(
@@ -489,13 +486,8 @@ fun ForumPage(
     val density = LocalDensity.current
 
     var heightOffset by rememberSaveable { mutableFloatStateOf(0f) }
-    var headerHeight by rememberSaveable {
-        mutableFloatStateOf(
-            with(density) {
-                (Sizes.Large + 16.dp * 2).toPx()
-            }
-        )
-    }
+    // 0 = 还没量到真实高度：首帧不套 .height()，避免先闪一个被裁掉的 header。
+    var headerHeight by rememberSaveable { mutableFloatStateOf(0f) }
 
     val isListAtTop by remember {
         derivedStateOf {
@@ -511,11 +503,18 @@ fun ForumPage(
         derivedStateOf { currentPage < 2 && isListAtTop && isHeaderExpanded }
     }
 
-    val isShowTopBarArea by remember {
-        derivedStateOf {
-            heightOffset.absoluteValue < headerHeight
-        }
+    // 顶栏 scrim：内容一开始穿过顶栏就淡入（状态栏那条渐变）。
+    val isHeaderScrolled by remember {
+        derivedStateOf { heightOffset < -1f }
     }
+    val topScrimAlpha by animateFloatAsState(
+        targetValue = if (isHeaderScrolled) 1f else 0f,
+        animationSpec = tween(180),
+        label = "forumTopScrim",
+    )
+
+    // 吧头卡是否已完全滚出视口 → 顶栏中央的吧名胶囊出现（初始中央为空）。
+    var isCardScrolledOut by remember { mutableStateOf(false) }
 
     val unlikeDialogState = rememberDialogState()
 
@@ -661,276 +660,282 @@ fun ForumPage(
     }
 
     ProvideNavigator(navigator = navigator) {
-        ForumPageSkin(enabled = true) {
-        StateScreen(
+        // §29.6：吧页顶栏与帖子页同款，交给 GlassPage 的 overlay（返回 + 中央吧名胶囊 + ⋯）。
+        // 内容 edge-to-edge：顶部留白由 GlassPage 的 contentPadding 给出，页面不再自己算状态栏。
+        GlassPage(
+            title = forumName,
+            onBack = { navigator.navigateUp() },
             modifier = Modifier.fillMaxSize(),
-            isEmpty = forumInfo == null,
-            isError = isError,
-            isLoading = isLoading,
-            onReload = {
-                viewModel.send(
-                    ForumUiIntent.Load(
-                        forumName,
-                        getSortType(context, forumName)
-                    )
-                )
+            scrimAlpha = topScrimAlpha,
+            center = {
+                // 初始中央为空；吧头卡完全滚出视口后才浮出吧名胶囊。
+                AnimatedVisibility(
+                    visible = isCardScrolledOut,
+                    enter = fadeIn(animationSpec = tween(180)),
+                    exit = fadeOut(animationSpec = tween(120)),
+                ) {
+                    ForumNameCapsule(name = stringResource(id = R.string.title_forum, forumName))
+                }
             },
-            loadingScreen = {
-                LoadingPlaceholder(forumName)
-            }
-        ) {
-    // P2 试点：顶栏搬进 host 的 overlayContent（按钮才能采真实内容）。
-    val overlayTopBar = useOverlayTopBarHost(GlassOverlayPage.FORUM)
-    // 顶栏占位高度：状态栏 + 48dp（ForumTopBar 自己的高度），内容从顶栏下穿过
-    val forumTopBarInset = GlassPageInsets.contentTopPadding(48.dp)
-    // 顶栏本体：玻璃分支是 ForumTopBar，老分支是 ForumToolbar。两种 host 方案共用同一个 lambda。
-    val forumTopBarSlot: @Composable () -> Unit = {
-
-                        // GLASMIO：顶栏本体透明、只有两个 40dp 圆形按钮（返回 / 搜索 / ⋯），
-                        // 没有标题、没有背景色——视觉上等同「无顶栏」，但保留了二级页必须的返回与菜单落点。
-                                                ForumTopBar(
-                            showSearch = forumInfo != null,
-                            menuContent = forumMenuContent,
-                            onBack = { navigator.navigateUp() },
-                            onSearch = {
-                                val forumId = forumInfo?.get { id }
-                                if (forumId != null) {
-                                    navigator.navigate(
-                                        ForumSearchPostPageDestination(forumName, forumId)
-                                    )
-                                }
-                            },
-                        )
-                    
-                
-    }
-
-    val forumPageScaffold: @Composable (topBarSlot: @Composable () -> Unit, extraTop: Dp) -> Unit = { topBarSlot, extraTop ->
-                AppScaffold(
-                    snackbarHostState = snackbarHostState,
-                    backgroundColor = Color.Transparent,
-                    modifier = Modifier.fillMaxSize(),
-                        topBar = topBarSlot,
-                    floatingActionButton = {
-                        if (context.appPreferences.forumFabFunction != "hide"
-                            && !(context.appPreferences.forumFabFunction == "post"
-                                && context.appPreferences.safeMode)
-                        ) {
-                            FloatingActionButton(
-                                onClick = {
-                                    when (context.appPreferences.forumFabFunction) {
-                                        "refresh" -> {
-                                            coroutineScope.launch {
-                                                if (currentPage >= 2) {
-                                                    emitGlobalEvent(GeneralTabListUiEvent.BackToTop)
-                                                    emitGlobalEvent(GeneralTabListUiEvent.Refresh())
-                                                } else {
-                                                    emitGlobalEventSuspend(
-                                                        ForumThreadListUiEvent.BackToTop(
-                                                            currentPage == 1
-                                                        )
-                                                    )
-                                                    emitGlobalEventSuspend(
-                                                        ForumThreadListUiEvent.Refresh(
-                                                            currentPage == 1,
-                                                            getSortType(
-                                                                context,
-                                                                forumName
-                                                            )
-                                                        )
-                                                    )
-                                                }
-                                            }
-                                        }
-
-                                        "back_to_top" -> {
-                                            coroutineScope.launch {
-                                                if (currentPage >= 2) {
-                                                    emitGlobalEvent(GeneralTabListUiEvent.BackToTop)
-                                                } else {
-                                                    emitGlobalEvent(
-                                                        ForumThreadListUiEvent.BackToTop(
-                                                            currentPage == 1
-                                                        )
-                                                    )
-                                                }
-                                            }
-                                        }
-
-                                        else -> {
-                                            if (context.appPreferences.safeMode) {
-                                                return@FloatingActionButton
-                                            }
-                                            coroutineScope.launch {
-                                                emitGlobalEvent(
-                                                    ForumThreadListUiEvent.AddThread(forumName)
+            actions = {
+                ForumTopBarMenu(menuContent = forumMenuContent)
+            },
+            snackbarHost = {
+                GlassSnackbarHost(hostState = snackbarHostState)
+            },
+            floating = {
+                if (context.appPreferences.forumFabFunction != "hide"
+                    && !(context.appPreferences.forumFabFunction == "post"
+                        && context.appPreferences.safeMode)
+                ) {
+                    FloatingActionButton(
+                        onClick = {
+                            when (context.appPreferences.forumFabFunction) {
+                                "refresh" -> {
+                                    coroutineScope.launch {
+                                        if (currentPage >= 2) {
+                                            emitGlobalEvent(GeneralTabListUiEvent.BackToTop)
+                                            emitGlobalEvent(GeneralTabListUiEvent.Refresh())
+                                        } else {
+                                            emitGlobalEventSuspend(
+                                                ForumThreadListUiEvent.BackToTop(
+                                                    currentPage == 1
                                                 )
-                                            }
+                                            )
+                                            emitGlobalEventSuspend(
+                                                ForumThreadListUiEvent.Refresh(
+                                                    currentPage == 1,
+                                                    getSortType(
+                                                        context,
+                                                        forumName
+                                                    )
+                                                )
+                                            )
                                         }
                                     }
-                                },
-                                backgroundColor = AppTokens.windowBackground,
-                                contentColor = AppTokens.primary,
-                                modifier = Modifier.navigationBarsPadding()
-                            ) {
-                                Icon(
-                                    imageVector = when (context.appPreferences.forumFabFunction) {
-                                        "refresh" -> PhosphorIcons["arrow-clockwise"] ?: Icons.Rounded.Refresh
-                                        "back_to_top" -> PhosphorIcons["arrow-line-up"] ?: Icons.Rounded.VerticalAlignTop
-                                        else -> PhosphorIcons["plus"] ?: Icons.Rounded.Add
-                                    },
-                                    contentDescription = null
-                                )
-                            }
-                        }
-                    }
-                ) { contentPadding ->
-                    var isFakeLoading by remember { mutableStateOf(false) }
-                    LaunchedEffect(isFakeLoading) {
-                        if (isFakeLoading) {
-                            delay(1000)
-                            isFakeLoading = false
-                        }
-                    }
+                                }
 
-                    PullToRefreshLayout(
-                        refreshing = isFakeLoading,
-                        enabled = enablePullToRefresh,
-                        onRefresh = {
-                            coroutineScope.emitGlobalEvent(
-                                ForumThreadListUiEvent.Refresh(
-                                    currentPage == 1,
-                                    getSortType(
-                                        context,
-                                        forumName
-                                    )
+                                "back_to_top" -> {
+                                    coroutineScope.launch {
+                                        if (currentPage >= 2) {
+                                            emitGlobalEvent(GeneralTabListUiEvent.BackToTop)
+                                        } else {
+                                            emitGlobalEvent(
+                                                ForumThreadListUiEvent.BackToTop(
+                                                    currentPage == 1
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
+
+                                else -> {
+                                    if (context.appPreferences.safeMode) {
+                                        return@FloatingActionButton
+                                    }
+                                    coroutineScope.launch {
+                                        emitGlobalEvent(
+                                            ForumThreadListUiEvent.AddThread(forumName)
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                        backgroundColor = AppTokens.windowBackground,
+                        contentColor = AppTokens.primary,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .navigationBarsPadding()
+                            .padding(end = 16.dp, bottom = 16.dp),
+                    ) {
+                        Icon(
+                            imageVector = when (context.appPreferences.forumFabFunction) {
+                                "refresh" -> PhosphorIcons["arrow-clockwise"] ?: Icons.Rounded.Refresh
+                                "back_to_top" -> PhosphorIcons["arrow-line-up"] ?: Icons.Rounded.VerticalAlignTop
+                                else -> PhosphorIcons["plus"] ?: Icons.Rounded.Add
+                            },
+                            contentDescription = null
+                        )
+                    }
+                }
+            },
+        ) { contentPadding ->
+            val topInset = contentPadding.calculateTopPadding()
+            StateScreen(
+                modifier = Modifier.fillMaxSize(),
+                isEmpty = forumInfo == null,
+                isError = isError,
+                isLoading = isLoading,
+                onReload = {
+                    viewModel.send(
+                        ForumUiIntent.Load(
+                            forumName,
+                            getSortType(context, forumName)
+                        )
+                    )
+                },
+                loadingScreen = {
+                    LoadingPlaceholder(forumName = forumName, topInset = topInset)
+                }
+            ) {
+                var isFakeLoading by remember { mutableStateOf(false) }
+                LaunchedEffect(isFakeLoading) {
+                    if (isFakeLoading) {
+                        delay(1000)
+                        isFakeLoading = false
+                    }
+                }
+
+                PullToRefreshLayout(
+                    refreshing = isFakeLoading,
+                    enabled = enablePullToRefresh,
+                    // 内容改为 edge-to-edge 后，默认指示器会贴着窗口顶（压到状态栏里）。
+                    // 这里只把指示器下移「状态栏 + 顶栏」，样式与默认值保持一致。
+                    indicator = { isRefreshing, willLoad ->
+                        Box(modifier = Modifier.padding(top = topInset)) {
+                            Text(
+                                text = if (isRefreshing || willLoad)
+                                    stringResource(id = R.string.release_to_refresh)
+                                else stringResource(id = R.string.pull_down_to_refresh),
+                                style = MaterialTheme.typography.caption,
+                            )
+                        }
+                    },
+                    onRefresh = {
+                        coroutineScope.emitGlobalEvent(
+                            ForumThreadListUiEvent.Refresh(
+                                currentPage == 1,
+                                getSortType(
+                                    context,
+                                    forumName
                                 )
                             )
-                            isFakeLoading = true
-                        }
-                    ) {
-                        val headerNestedScrollConnection = remember {
-                            object : NestedScrollConnection {
-                                override fun onPreScroll(
-                                    available: Offset,
-                                    source: NestedScrollSource,
-                                ): Offset {
-                                    if (available.y < 0) {
-                                        val prevHeightOffset = heightOffset
-                                        heightOffset = max(heightOffset + available.y, -headerHeight)
-                                        if (prevHeightOffset != heightOffset) {
-                                            return available.copy(x = 0f)
-                                        }
+                        )
+                        isFakeLoading = true
+                    }
+                ) {
+                    val headerNestedScrollConnection = remember {
+                        object : NestedScrollConnection {
+                            override fun onPreScroll(
+                                available: Offset,
+                                source: NestedScrollSource,
+                            ): Offset {
+                                if (available.y < 0) {
+                                    val prevHeightOffset = heightOffset
+                                    heightOffset = max(heightOffset + available.y, -headerHeight)
+                                    if (prevHeightOffset != heightOffset) {
+                                        return available.copy(x = 0f)
                                     }
-
-                                    return Offset.Zero
                                 }
 
-                                override fun onPostScroll(
-                                    consumed: Offset,
-                                    available: Offset,
-                                    source: NestedScrollSource,
-                                ): Offset {
-                                    if (available.y > 0f) {
-                                        // Adjust the height offset in case the consumed delta Y is less than what was
-                                        // recorded as available delta Y in the pre-scroll.
-                                        val prevHeightOffset = heightOffset
-                                        heightOffset = min(heightOffset + available.y, 0f)
-                                        if (prevHeightOffset != heightOffset) {
-                                            return available.copy(x = 0f)
-                                        }
-                                    }
+                                return Offset.Zero
+                            }
 
-                                    return Offset.Zero
+                            override fun onPostScroll(
+                                consumed: Offset,
+                                available: Offset,
+                                source: NestedScrollSource,
+                            ): Offset {
+                                if (available.y > 0f) {
+                                    // Adjust the height offset in case the consumed delta Y is less than what was
+                                    // recorded as available delta Y in the pre-scroll.
+                                    val prevHeightOffset = heightOffset
+                                    heightOffset = min(heightOffset + available.y, 0f)
+                                    if (prevHeightOffset != heightOffset) {
+                                        return available.copy(x = 0f)
+                                    }
                                 }
+
+                                return Offset.Zero
                             }
                         }
+                    }
 
-                        Box(
-                            modifier = Modifier
-                                .padding(contentPadding)
-                            .padding(top = extraTop)
-                                                            .nestedScroll(headerNestedScrollConnection)
-                        ) {
-                            Column {
-                                val containerHeight by remember {
-                                    derivedStateOf {
-                                        with(density) {
-                                            (headerHeight + heightOffset).toDp()
-                                        }
-                                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .nestedScroll(headerNestedScrollConnection)
+                    ) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            // 吧头卡 + 分区行是**一个整体**：一起量高、一起折叠，滚动时随内容滚走（不吸顶）。
+                            // 高度 = 实测内容高 + heightOffset；未量到之前不套 .height()，避免首帧闪裁切。
+                            val headerContainerHeight = if (headerHeight > 0f) {
+                                with(density) {
+                                    (headerHeight + heightOffset).toDp()
                                 }
-                                Box(
+                            } else {
+                                Dp.Unspecified
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(
+                                        if (headerHeight > 0f) {
+                                            Modifier.height(headerContainerHeight)
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .clipToBounds()
+                            ) {
+                                Column(
                                     modifier = Modifier
-                                        .height(containerHeight)
-                                        .clipToBounds()
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .wrapContentHeight(
-                                                align = Alignment.Bottom,
-                                                unbounded = true
-                                            )
-                                            .onSizeChanged {
-                                                headerHeight = it.height.toFloat()
-                                            }
-                                    ) {
-                                        forumInfo?.let { holder ->
-                                                                                        // 大标题（吧名）+ 吧头卡片：大标题随 header 一起收起。
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    // 顶部留一条给悬浮按钮（返回 / 搜索 / ⋯）：40dp 按钮 + 上下各 4dp。
-                                                    .padding(
-                                                        start = 16.dp,
-                                                        end = 16.dp,
-                                                        top = 8.dp,
-                                                        bottom = 4.dp,
-                                                    ),
-                                            ) {
-                                                ForumLargeTitle(text = stringResource(
-                                                    id = R.string.title_forum,
-                                                    forumName,
-                                                ))
-                                                Spacer(modifier = Modifier.height(10.dp))
-                                                GlasmioForumHeaderCard(
-                                                    forumInfoImmutableHolder = holder,
-                                                    onOpenForumInfo = {
-                                                        navigator.navigate(
-                                                            ForumDetailPageDestination(
-                                                                forumId = holder.get { this.id })
-                                                        )
-                                                    },
-                                                    onBtnClick = {
-                                                        val (forum) = holder
-                                                        when {
-                                                            forum.is_like != 1 -> viewModel.send(
-                                                                ForumUiIntent.Like(
-                                                                    forum.id,
-                                                                    forum.name,
-                                                                    tbs ?: account!!.tbs
-                                                                )
-                                                            )
-
-                                                            forum.sign_in_info?.user_info?.is_sign_in != 1 -> {
-                                                                viewModel.send(
-                                                                    ForumUiIntent.SignIn(
-                                                                        forum.id,
-                                                                        forum.name,
-                                                                        tbs ?: account!!.tbs
-                                                                    )
-                                                                )
-                                                            }
-                                                        }
-                                                    },
-                                                    showAction = account != null &&
-                                                        !context.appPreferences.safeMode,
-                                                )
-                                            }
-                                        
+                                        .fillMaxWidth()
+                                        .wrapContentHeight(
+                                            align = Alignment.Bottom,
+                                            unbounded = true
+                                        )
+                                        .onSizeChanged {
+                                            headerHeight = it.height.toFloat()
                                         }
+                                ) {
+                                    // 顶栏留白：内容从玻璃顶栏下方开始（不自己算状态栏高度）。
+                                    Spacer(modifier = Modifier.height(topInset))
+
+                                    forumInfo?.let { holder ->
+                                        GlasmioForumHeaderCard(
+                                            forumInfoImmutableHolder = holder,
+                                            onOpenForumInfo = {
+                                                navigator.navigate(
+                                                    ForumDetailPageDestination(
+                                                        forumId = holder.get { this.id })
+                                                )
+                                            },
+                                            onBtnClick = {
+                                                val (forum) = holder
+                                                when {
+                                                    forum.is_like != 1 -> viewModel.send(
+                                                        ForumUiIntent.Like(
+                                                            forum.id,
+                                                            forum.name,
+                                                            tbs ?: account!!.tbs
+                                                        )
+                                                    )
+
+                                                    forum.sign_in_info?.user_info?.is_sign_in != 1 -> {
+                                                        viewModel.send(
+                                                            ForumUiIntent.SignIn(
+                                                                forum.id,
+                                                                forum.name,
+                                                                tbs ?: account!!.tbs
+                                                            )
+                                                        )
+                                                    }
+                                                }
+                                            },
+                                            showAction = account != null &&
+                                                !context.appPreferences.safeMode,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+                                                .onGloballyPositioned { coordinates ->
+                                                    // 卡片布局位置随折叠实时变化：底边越过窗口顶部 = 已滚出视口。
+                                                    isCardScrolledOut =
+                                                        coordinates.positionInWindow().y +
+                                                            coordinates.size.height <= 0f
+                                                },
+                                        )
                                     }
-                                }
 
                                 // T3：吧内分类 tab —— Glass 分段控件优先，回滚走下面 M2 官方 ScrollableTabRow
                                 val forumTabLabels = buildList {
@@ -1113,32 +1118,33 @@ fun ForumPage(
                                         }
                                     }
                                 }
+                                }
+                            }
 
-                                if (forumInfo != null) {
-                                    LazyLoadHorizontalPager(
-                                        state = pagerState,
-                                        modifier = Modifier.fillMaxSize(),
-                                        key = { it },
-                                        verticalAlignment = Alignment.Top,
-                                        userScrollEnabled = true,
-                                    ) { pageIndex ->
-                                        when (pageIndex) {
-                                            0, 1 -> ForumThreadListPage(
-                                                forumId = forumInfo!!.get { id },
-                                                forumName = forumInfo!!.get { name },
-                                                isGood = pageIndex == 1,
-                                                lazyListState = if (pageIndex == 0) latestListState else goodListState
-                                            )
-                                            else -> {
-                                                val tabIndex = pageIndex - 2
-                                                if (tabIndex < generalTabs.size) {
-                                                    GeneralTabListPage(
-                                                        forumId = forumInfo!!.get { id },
-                                                        forumName = forumInfo!!.get { name },
-                                                        navTabInfo = generalTabs[tabIndex],
-                                                        viewModel = pageViewModel(key = "general_tab_$tabIndex"),
-                                                    )
-                                                }
+                            if (forumInfo != null) {
+                                LazyLoadHorizontalPager(
+                                    state = pagerState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    key = { it },
+                                    verticalAlignment = Alignment.Top,
+                                    userScrollEnabled = true,
+                                ) { pageIndex ->
+                                    when (pageIndex) {
+                                        0, 1 -> ForumThreadListPage(
+                                            forumId = forumInfo!!.get { id },
+                                            forumName = forumInfo!!.get { name },
+                                            isGood = pageIndex == 1,
+                                            lazyListState = if (pageIndex == 0) latestListState else goodListState
+                                        )
+                                        else -> {
+                                            val tabIndex = pageIndex - 2
+                                            if (tabIndex < generalTabs.size) {
+                                                GeneralTabListPage(
+                                                    forumId = forumInfo!!.get { id },
+                                                    forumName = forumInfo!!.get { name },
+                                                    navTabInfo = generalTabs[tabIndex],
+                                                    viewModel = pageViewModel(key = "general_tab_$tabIndex"),
+                                                )
                                             }
                                         }
                                     }
@@ -1147,37 +1153,22 @@ fun ForumPage(
                         }
                     }
                 }
-    }
-
-    if (overlayTopBar) {
-        // 双录：页面内容进 sampledContent，顶栏进 overlayContent。
-        // 顶栏区域在 sampledContent 里留空（contentPadding.top = 0），内容从顶栏下面穿过，
-        // 这样玻璃按钮采到的就是列表内容，而不是页面底色。
-        LiquidGlassBackdropHost(
-            modifier = Modifier.fillMaxSize(),
-            sampledContent = {
-                Box(Modifier.fillMaxSize().background(GlasmioTheme.colors.groupedBackground)) {
-                    forumPageScaffold({}, forumTopBarInset)
-                }
-            },
-            overlayContent = { forumTopBarSlot() },
-        )
-    } else {
-        forumPageScaffold(forumTopBarSlot, 0.dp)
-    }
-        }
+            }
         }
     }
 }
 
+
 @Composable
 fun LoadingPlaceholder(
-    forumName: String
+    forumName: String,
+    topInset: Dp = 0.dp,
 ) {
     val context = LocalContext.current
 
     // 加载占位不再画顶栏（分享仍在吧页 ⋯ 菜单里），只留占位内容。
-    Column(modifier = Modifier.fillMaxSize()) {
+    // topInset 来自 GlassPage 的 contentPadding（状态栏 + 顶栏），页面不自己算。
+    Column(modifier = Modifier.fillMaxSize().padding(top = topInset)) {
             ForumHeaderPlaceholder(
                 forumName = forumName,
                 modifier = Modifier

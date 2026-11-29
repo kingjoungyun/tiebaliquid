@@ -266,24 +266,21 @@ fun GlassDialogBackdropScope(content: @Composable () -> Unit) {
 /**
  * 页面顶栏是否搬进 host 的 `overlayContent`（P2：让顶栏上的悬浮钮采真实内容）。
  *
- * 试点页面：吧页 `ForumPage`、设置页 `PrefsScreen`。默认开；关掉就走各自的旧路径
- * （吧页顶栏留在 Scaffold 的 topBar、设置页用纯色 host）。
+ * 现存试点：设置页 `PrefsScreen`。
+ * 吧页（`ForumPage`）在 v1.9.3 §29.6 改成直接使用 `GlassPage`（骨架本身就是 overlay 双层结构），
+ * 不再需要这个页面级开关，所以 `FORUM` 已移除。
  *
  * 真机 A/B 用（同一个 APK，不用重装）：
  * `adb shell settings put global tieba_overlay_topbar 0` 后重启 App 即为旧路径。
  */
-/** 顶栏进 overlay 的试点页（真机 A/B 的结论：设置页保留，吧页回退）。 */
-enum class GlassOverlayPage { PREFS, FORUM }
+/** 顶栏进 overlay 的试点页（真机 A/B 的结论：设置页保留；吧页已改走 `GlassPage`）。 */
+enum class GlassOverlayPage { PREFS }
 
 /**
  * 页面顶栏是否搬进 host 的 `overlayContent`（P2：让顶栏悬浮钮采真实内容）。
  *
  * **默认值**（改过一次）：
  * - `PREFS`（设置页）开启：真机 A/B p50 18.5 → 19.5ms（+1.0）、jank 6.4% → 5.0%（变好）。
- * - `FORUM`（吧页）**现在也开启**：早期 A/B 在模拟器 SwiftShader 上测到 p50 +31ms，当时回退；
- *   但回退后吧页顶栏三颗圆钮采的是 44dp 纯色小 host（"假玻璃"：背后永远没有内容流动）。
- *   双录代码（`ForumPage:1179`）本来就在，这里只翻默认值 —— 追求观感一致优先，
- *   如在低端机/模拟器上量到掉帧，把这一行改回 false 即可（或 `tieba_overlay_topbar 0`）。
  *
  * 覆盖开关（同一个 APK 不用重装，改完重启 App 生效）：
  * `adb shell settings put global tieba_overlay_topbar 1|0` → 强制全开 / 全关（仅 debug）。
@@ -293,7 +290,6 @@ fun useOverlayTopBarHost(page: GlassOverlayPage): Boolean {
     if (!isLiquidGlassSupported()) return false
     val default = when (page) {
         GlassOverlayPage.PREFS -> true
-        GlassOverlayPage.FORUM -> true
     }
     if (!BuildConfig.DEBUG) return default
     val context = LocalContext.current
